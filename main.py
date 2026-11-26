@@ -1,4 +1,4 @@
-from fastapi import FastAPI
+from fastapi import FastAPI, Response
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
@@ -9,6 +9,10 @@ tasks = [{ "id": 1, "title": "Sample Task", "done": True},
          ]
 class TaskCreate(BaseModel):
     title: str | None = None
+
+class TaskUpdate(BaseModel):
+    title: str | None = None
+    done: bool | None = None
 
 @app.get("/")
 def read_root():
@@ -25,7 +29,7 @@ def get_tasks():
 @app.post("/tasks", status_code=201)
 def create_task(post: TaskCreate):
     if post.title is None or post.title.strip() == "":
-        return JSONResponse(status_code=400, content={"error": " Bad Request: Task title is required and cannot be empty"})
+        return JSONResponse(status_code=400, content={"error": "Bad Request: Task title is required and cannot be empty"})
     new_id = 1
     for task in tasks:
         if task["id"] >= new_id:
@@ -41,3 +45,25 @@ def get_task(task_id: int):
             return task
     return JSONResponse(status_code=404, content={"error": f"Task {task_id} not found"})
 
+@app.put("/tasks/{task_id}")
+def update_task(task_id: int, changes: TaskUpdate):
+    if changes.title is None and changes.done is None:
+        return JSONResponse(status_code=400, content={"error": "Bad Request: At least one field (title or done) must be provided for update"})
+    if changes.title is not None and changes.title.strip() == "":
+        return JSONResponse(status_code=400, content={"error": "Bad Request: Task title cannot be empty"})
+    for task in tasks:
+        if task["id"] == task_id:
+            if changes.title is not None:
+                task["title"] = changes.title
+            if changes.done is not None:
+                task["done"] = changes.done
+            return task
+    return JSONResponse(status_code=404, content={"error": f"Task {task_id} not found"})
+
+@app.delete("/tasks/{task_id}")
+def delete_task(task_id: int):
+    for task in tasks:
+        if task["id"] == task_id:
+            tasks.remove(task)
+            return Response(status_code=204)
+    return JSONResponse(status_code=404, content={"error": f"Task {task_id} not found"})
