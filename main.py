@@ -20,19 +20,19 @@ class TaskUpdate(BaseModel):
     title: str | None = None
     done: bool | None = None
 
-@app.get("/")
+@app.get("/", summary="Returns name and version of the API along with available endpoints")
 def read_root():
     return {"name": "Task API", "version": "1.0", "endpoints": ["/tasks"]}
 
-@app.get("/health")
+@app.get("/health", summary="Returns the health status of the API")
 def health_check():
     return {"status": "ok"}
 
-@app.get("/tasks")
+@app.get("/tasks", summary="Returns all tasks")
 def get_tasks():
     return tasks
 
-@app.post("/tasks", status_code=201)
+@app.post("/tasks", status_code=201, summary="Creates a new task")
 def create_task(post: TaskCreate):
     if post.title is None or post.title.strip() == "":
         return JSONResponse(status_code=400, content={"error": "Bad Request: Task title is required and cannot be empty"})
@@ -44,14 +44,14 @@ def create_task(post: TaskCreate):
     tasks.append(new_task)
     return new_task
 
-@app.get("/tasks/{task_id}")
+@app.get("/tasks/{task_id}", summary="Returns a specific task by its ID")
 def get_task(task_id: int):
     for task in tasks:
         if task["id"] == task_id:
             return task
     return JSONResponse(status_code=404, content={"error": f"Task {task_id} not found"})
 
-@app.put("/tasks/{task_id}")
+@app.put("/tasks/{task_id}", summary="Updates an existing task by its ID")
 def update_task(task_id: int, changes: TaskUpdate):
     if changes.title is None and changes.done is None:
         return JSONResponse(status_code=400, content={"error": "Bad Request: At least one field (title or done) must be provided for update"})
@@ -66,7 +66,7 @@ def update_task(task_id: int, changes: TaskUpdate):
             return task
     return JSONResponse(status_code=404, content={"error": f"Task {task_id} not found"})
 
-@app.delete("/tasks/{task_id}")
+@app.delete("/tasks/{task_id}", status_code=204, summary="Deletes a specific task by its ID")
 def delete_task(task_id: int):
     for task in tasks:
         if task["id"] == task_id:
