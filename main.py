@@ -55,7 +55,20 @@ def health_check():
 
 @app.get("/tasks", summary="Returns all tasks")
 def get_tasks():
-    return tasks
+    connection = sqlite3.connect("tasks.db")
+    cursor = connection.execute("SELECT * FROM tasks")
+    rows = cursor.fetchall()
+    result =[]
+    for row in rows:
+        result.append(
+            {
+                "id": row[0],
+                "title": row[1],
+                "done": bool(row[2])
+            }
+        )
+    connection.close()
+    return result
 
 @app.post("/tasks", status_code=201, summary="Creates a new task")
 def create_task(post: TaskCreate):
@@ -71,10 +84,19 @@ def create_task(post: TaskCreate):
 
 @app.get("/tasks/{task_id}", summary="Returns a specific task by its ID")
 def get_task(task_id: int):
-    for task in tasks:
-        if task["id"] == task_id:
-            return task
-    return JSONResponse(status_code=404, content={"error": f"Task {task_id} not found"})
+    connection = sqlite3.connect("tasks.db")
+    cursor = connection.execute("SELECT * FROM tasks WHERE id = ?", (task_id,))
+    row = cursor.fetchone()
+    connection.close()
+    if row is None:
+        return JSONResponse(status_code=404, content={"error": f"Task {task_id} not found"})
+    else:
+        return {
+            "id": row[0],
+            "title": row[1],
+            "done": bool(row[2])
+        }
+
 
 @app.put("/tasks/{task_id}", summary="Updates an existing task by its ID")
 def update_task(task_id: int, changes: TaskUpdate):
