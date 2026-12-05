@@ -2,9 +2,34 @@ from fastapi import FastAPI, Response
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from fastapi.exceptions import RequestValidationError
+import sqlite3
 
 app = FastAPI()
 
+def init_db():
+    connection = sqlite3.connect("tasks.db")
+    connection.execute("""
+        CREATE TABLE IF NOT EXISTS tasks (
+            id INTEGER PRIMARY KEY,
+            title TEXT,
+            done INTEGER
+        )
+    """)
+    cursor = connection.execute("SELECT COUNT(*) FROM tasks")
+    row = cursor.fetchone()
+    count = row[0]
+    if count == 0:
+        connection.execute("""
+            INSERT INTO tasks (title, done) VALUES
+            ('Sample Task', 1),
+            ('Sample Task 2', 0),
+            ('Sample Task 3', 1);
+            """)
+    connection.commit()
+    connection.close()
+
+init_db()
+    
 @app.exception_handler(RequestValidationError)
 def handle_invalid_input(request, exc):
     return JSONResponse(status_code=400, content={"error": "Bad request: Invalid input"})
