@@ -2,7 +2,19 @@
 
 A CRUD API for managing a to-do list: you can create, read, update and delete tasks. Built with Python and FastAPI, with Swagger UI for documentation.
 
-Tasks are held in memory (a Python list). When the server restarts, any changes are lost and the list returns to the 3 sample tasks.
+Tasks are stored in a SQLite database (`tasks.db`), so they are still there after the server restarts. This project started as an in-memory version (a Python list) and was moved to SQLite without changing the API: same endpoints, same requests, same responses.
+
+## Why SQLite
+
+SQLite is a database that lives in a single file, so there is nothing to install or run besides Python (the `sqlite3` module is built in). That makes it ideal for a small project like this: zero setup, and data that survives restarts because it is written to disk instead of kept in memory. For a much bigger application with many users writing at once, a server database such as PostgreSQL would be a better fit.
+
+## The database
+
+- **File:** `tasks.db`, in the folder where the server is started.
+- **Created automatically:** on startup, the app creates the file and the `tasks` table if they do not exist (`id` integer primary key, `title` text, `done` integer 0/1).
+- **Seeded once:** if the table is empty, three sample tasks are inserted. Restarting never duplicates them.
+- **Git-ignored:** `tasks.db` is local data, so each clone starts with its own fresh database.
+- **Safe queries:** every query that uses a value from a request (ids and titles) passes it through a `?` placeholder (a parameterized query), so user input is never treated as SQL.
 
 ## Install and run
 
@@ -51,6 +63,10 @@ SELECT * FROM tasks WHERE done = 1;
 ```
 
 It returned the two completed tasks, ids 1 and 3, because `WHERE done = 1` keeps only the rows whose `done` column is 1 (completed).
+
+`tasks.db` open in DB Browser for SQLite, showing the `tasks` table with the three seeded tasks:
+
+![tasks.db open in DB Browser for SQLite](dbbrowser.png)
 
 ## Example request
 
