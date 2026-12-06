@@ -42,6 +42,16 @@ Errors are returned as JSON, for example `{"error": "Task 99 not found"}`. A `ta
 - `POST /tasks` needs a non-empty `title`: `{"title": "Buy milk"}`. The server sets `id` and `done`.
 - `PUT /tasks/{task_id}` takes `title`, `done`, or both: `{"done": true}`. Fields you leave out stay unchanged.
 
+## Exploring the database
+
+Query run in DB Browser for SQLite:
+
+```sql
+SELECT * FROM tasks WHERE done = 1;
+```
+
+It returned the two completed tasks, ids 1 and 3, because `WHERE done = 1` keeps only the rows whose `done` column is 1 (completed).
+
 ## Example request
 
 ```bash
