@@ -74,13 +74,18 @@ def get_tasks():
 def create_task(post: TaskCreate):
     if post.title is None or post.title.strip() == "":
         return JSONResponse(status_code=400, content={"error": "Bad Request: Task title is required and cannot be empty"})
-    new_id = 1
-    for task in tasks:
-        if task["id"] >= new_id:
-            new_id = task["id"] + 1
-    new_task = {"id": new_id, "title": post.title, "done": False}
-    tasks.append(new_task)
-    return new_task
+    connection = sqlite3.connect("tasks.db")
+    cursor = connection.execute("INSERT INTO tasks (title, done) values (?, ?)",
+                                (post.title, 0)
+                                )
+    new_id = cursor.lastrowid
+    connection.commit()
+    connection.close()
+    return {
+        "id": new_id,
+        "title": post.title,
+        "done": False
+    }
 
 @app.get("/tasks/{task_id}", summary="Returns a specific task by its ID")
 def get_task(task_id: int):
