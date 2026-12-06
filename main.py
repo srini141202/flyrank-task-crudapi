@@ -34,10 +34,6 @@ init_db()
 def handle_invalid_input(request, exc):
     return JSONResponse(status_code=400, content={"error": "Bad request: Invalid input"})
 
-tasks = [{ "id": 1, "title": "Sample Task", "done": True}, 
-         { "id": 2, "title": "Sample Task 2", "done": False}, 
-         { "id": 3, "title": "Sample Task 3", "done": True}
-         ]
 class TaskCreate(BaseModel):
     title: str | None = None
 
