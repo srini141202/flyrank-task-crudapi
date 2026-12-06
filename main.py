@@ -109,19 +109,37 @@ def update_task(task_id: int, changes: TaskUpdate):
         return JSONResponse(status_code=400, content={"error": "Bad Request: At least one field (title or done) must be provided for update"})
     if changes.title is not None and changes.title.strip() == "":
         return JSONResponse(status_code=400, content={"error": "Bad Request: Task title cannot be empty"})
-    for task in tasks:
-        if task["id"] == task_id:
-            if changes.title is not None:
-                task["title"] = changes.title
-            if changes.done is not None:
-                task["done"] = changes.done
-            return task
-    return JSONResponse(status_code=404, content={"error": f"Task {task_id} not found"})
+    connection = sqlite3.connect("tasks.db")
+    cursor = connection.execute("SELECT * FROM tasks WHERE id = ?", (task_id,))
+    row = cursor.fetchone()
+    if row is None:
+        connection.close()
+        return JSONResponse(status_code=404, content={"error": f"Task {task_id} not found"})
+    if changes.title is not None:
+        new_title = changes.title
+    else:
+        new_title = row[1]
+    if changes.done is not None:
+        new_done = int(changes.done)
+    else:
+        new_done = row[2]
+    connection.execute("UPDATE tasks SET title = ?, done = ? WHERE id = ?", (new_title, new_done, task_id))
+    connection.commit()
+    connection.close()
+    return {
+    "id": task_id,
+    "title": new_title,
+    "done": bool(new_done)
+}
+    
 
 @app.delete("/tasks/{task_id}", status_code=204, summary="Deletes a specific task by its ID")
 def delete_task(task_id: int):
-    for task in tasks:
-        if task["id"] == task_id:
-            tasks.remove(task)
-            return Response(status_code=204)
-    return JSONResponse(status_code=404, content={"error": f"Task {task_id} not found"})
+    connection = sqlite3.connect("tasks.db")
+    cursor = connection.execute("DELETE FROM tasks WHERE id = ?", (task_id,))
+    if cursor.rowcount == 0:
+        connection.close()
+        return JSONResponse(status_code=404, content={"error": f"Task {task_id} not found"})
+    connection.commit()
+    connection.close()
+    return Response(status_code=204)
