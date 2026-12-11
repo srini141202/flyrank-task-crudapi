@@ -1,43 +1,49 @@
 # Task API
 
-A CRUD API for managing a to-do list: you can create, read, update and delete tasks. Built with Python and FastAPI, with Swagger UI for documentation.
+A CRUD API for managing a to-do list: you can create, read, update and delete tasks. Built with Python and FastAPI, stored in PostgreSQL, and packaged with Docker so the whole stack starts with one command.
 
-Tasks are stored in a SQLite database (`tasks.db`), so they are still there after the server restarts. This project started as an in-memory version (a Python list) and was moved to SQLite without changing the API: same endpoints, same requests, same responses.
+This project grew in three steps without changing the API (same endpoints, same requests, same responses): an in-memory list, then SQLite, and now PostgreSQL running in Docker.
 
-## Why SQLite
+## Quick start
 
-SQLite is a database that lives in a single file, so there is nothing to install or run besides Python (the `sqlite3` module is built in). That makes it ideal for a small project like this: zero setup, and data that survives restarts because it is written to disk instead of kept in memory. For a much bigger application with many users writing at once, a server database such as PostgreSQL would be a better fit.
-
-## The database
-
-- **File:** `tasks.db`, in the folder where the server is started.
-- **Created automatically:** on startup, the app creates the file and the `tasks` table if they do not exist (`id` integer primary key, `title` text, `done` integer 0/1).
-- **Seeded once:** if the table is empty, three sample tasks are inserted. Restarting never duplicates them.
-- **Git-ignored:** `tasks.db` is local data, so each clone starts with its own fresh database.
-- **Safe queries:** every query that uses a value from a request (ids and titles) passes it through a `?` placeholder (a parameterized query), so user input is never treated as SQL.
-
-## Postgres database (A3, in progress)
-
-This project is moving from SQLite to PostgreSQL. The command below starts a PostgreSQL 17 server in a Docker container named `taskdb`, reachable at `localhost:5432`, with an empty database called `tasks`. Its data is stored in a Docker volume called `taskdata`, so the data survives even if the container is removed and created again.
+Requires [Docker](https://www.docker.com/) (with Docker Compose). Nothing else needs to be installed.
 
 ```bash
-docker run --name taskdb -e POSTGRES_PASSWORD=dev -e POSTGRES_DB=tasks -p 5432:5432 -v taskdata:/var/lib/postgresql/data -d postgres:17
+git clone https://github.com/srini141202/flyrank-task-crudapi.git
+cd flyrank-task-crudapi
+cp .env.example .env
+docker compose up
 ```
 
-Check it is running with `docker ps`, and open a SQL prompt with `docker exec -it taskdb psql -U postgres -d tasks`. The password `dev` is a placeholder for local development only; later stages read credentials from a git-ignored `.env` file.
+Then open http://localhost:3000/docs to try the API in Swagger UI. The first run builds the app image and downloads PostgreSQL, so it takes a little longer; later runs are fast.
 
-## Install and run
+Edit `.env` before the first run if you want a different database password. Press Ctrl+C to stop; to start it again later, run `docker compose up` again.
 
-Requires Python 3.10 or newer. Download or clone this repository, open a terminal in its folder, then run (macOS/Linux commands):
+## How it works
 
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-fastapi dev main.py
-```
+`docker compose up` starts two containers from [`compose.yaml`](compose.yaml):
 
-The server runs at http://localhost:8000. Open http://localhost:8000/docs to try the API in Swagger UI. Press Ctrl+C to stop the server.
+| Service | What it is |
+|---------|------------|
+| `db` | PostgreSQL 17. Its data lives in a named Docker volume (`taskdata`), so tasks survive restarts and `docker compose down`. It has a health check (`pg_isready`). |
+| `api` | This app, built from the [`Dockerfile`](Dockerfile). It starts only after `db` reports healthy, and reaches it by the service name `db`. Published on port 3000. |
+
+Code layout:
+
+- `main.py`: the FastAPI routes. They validate input and choose status codes and JSON responses, and contain no SQL.
+- `repository.py`: all the database code (the repository pattern). Every query uses `%s` placeholders (parameterized queries), so user input is never treated as SQL.
+- `Dockerfile`: builds the app image (`python:3.13-slim`, installs `requirements.txt` first so code changes reuse the cached dependency layer).
+
+## Configuration
+
+Settings come from environment variables, never from the code. `.env.example` lists them with placeholder values; your real `.env` is git-ignored.
+
+| Variable | Used for |
+|----------|----------|
+| `POSTGRES_PASSWORD` | The database password. Compose uses it for the `db` service and to build the app's connection string. |
+| `DATABASE_URL` | The connection string the app reads. Inside Docker, Compose sets it for you (host `db`); the value in `.env` is for running the app outside Docker. |
+
+If `DATABASE_URL` is missing, the app refuses to start with a clear error instead of failing later.
 
 ## Endpoints
 
@@ -64,29 +70,15 @@ Errors are returned as JSON, for example `{"error": "Task 99 not found"}`. A `ta
 - `POST /tasks` needs a non-empty `title`: `{"title": "Buy milk"}`. The server sets `id` and `done`.
 - `PUT /tasks/{task_id}` takes `title`, `done`, or both: `{"done": true}`. Fields you leave out stay unchanged.
 
-## Exploring the database
-
-Query run in DB Browser for SQLite:
-
-```sql
-SELECT * FROM tasks WHERE done = 1;
-```
-
-It returned the two completed tasks, ids 1 and 3, because `WHERE done = 1` keeps only the rows whose `done` column is 1 (completed).
-
-`tasks.db` open in DB Browser for SQLite, showing the `tasks` table with the three seeded tasks:
-
-![tasks.db open in DB Browser for SQLite](dbbrowser.png)
-
 ## Example request
 
 ```bash
-curl -i http://localhost:8000/tasks/1
+curl -i http://localhost:3000/tasks/1
 ```
 
 ```
 HTTP/1.1 200 OK
-date: Sat, 28 Nov 2026 21:08:19 GMT
+date: Fri, 11 Dec 2026 23:44:50 GMT
 server: uvicorn
 content-length: 42
 content-type: application/json
@@ -94,6 +86,42 @@ content-type: application/json
 {"id":1,"title":"Sample Task","done":true}
 ```
 
+## The database
+
+- **Created automatically:** on startup the app creates the `tasks` table if it does not exist (`id` SERIAL primary key, `title` text, `done` boolean).
+- **Seeded once:** if the table is empty, three sample tasks are inserted. Restarting never duplicates them.
+- **Persistent:** data lives in the `taskdata` volume. `docker compose down` removes the containers but keeps the data; `docker compose down -v` also deletes the volume, which wipes all tasks.
+
+Looking inside the running database:
+
+```bash
+docker compose exec db psql -U postgres -d tasks
+```
+
+`\dt` lists the tables, and `SELECT * FROM tasks;` shows the rows (here the 3 seeded tasks plus 2 created through the API):
+
+![psql showing the tasks table and its 5 rows](postgres-data.png)
+
+## Project history
+
+The API contract (endpoints, requests, responses) stayed the same through every step; only where the data is stored changed:
+
+1. **A1:** in-memory list (data lost on restart).
+2. **A2:** SQLite file database (`tasks.db`), using `?` placeholders for safe queries.
+3. **A3:** PostgreSQL in Docker, with the database code moved into `repository.py` and the whole stack started by Docker Compose.
+
+The A2 version is the commit `af21ace` in this repository's history. While exploring the A2 SQLite database in DB Browser for SQLite, I ran:
+
+```sql
+SELECT * FROM tasks WHERE done = 1;
+```
+
+It returned the two completed tasks, ids 1 and 3, because `WHERE done = 1` keeps only the rows whose `done` column is 1 (completed).
+
+![tasks.db open in DB Browser for SQLite (A2)](dbbrowser.png)
+
 ## Swagger UI
+
+Open http://localhost:3000/docs for interactive documentation of every endpoint.
 
 ![Swagger UI showing all endpoints](swagger.png)
