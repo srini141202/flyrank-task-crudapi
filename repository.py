@@ -1,4 +1,5 @@
-import os, psycopg, sqlite3
+import os
+import psycopg
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -57,32 +58,31 @@ def get_all_tasks():
     return result
 
 def create_task(title):
-    connection = sqlite3.connect("tasks.db")
-    cursor = connection.execute("INSERT INTO tasks (title, done) values (?, ?)",
-                                (title, 0))
-    new_id = cursor.lastrowid
+    connection = psycopg.connect(DATABASE_URL)
+    cursor = connection.execute("INSERT INTO tasks (title, done) values (%s, %s) RETURNING *", (title, False))
+    row = cursor.fetchone()
     connection.commit()
     connection.close()
     return {
-            "id": new_id,
-            "title": title,
-            "done": False
+            "id": row[0],
+            "title": row[1],
+            "done": row[2]
         }
 
 def update_task(task_id, title, done):
-    connection = sqlite3.connect("tasks.db")
-    connection.execute("UPDATE tasks SET title = ?, done = ? WHERE id = ?", (title, done, task_id))
+    connection = psycopg.connect(DATABASE_URL)
+    connection.execute("UPDATE tasks SET title = %s, done = %s WHERE id = %s", (title, done, task_id))
     connection.commit()
     connection.close()
     return {
         "id": task_id,
         "title": title,
-        "done": bool(done)
+        "done": done
     }
 
 def delete_task(task_id):
-    connection = sqlite3.connect("tasks.db")
-    cursor = connection.execute("DELETE FROM tasks WHERE id = ?", (task_id,))
+    connection = psycopg.connect(DATABASE_URL)
+    cursor = connection.execute("DELETE FROM tasks WHERE id = %s", (task_id,))
     connection.commit()
     connection.close()
     if cursor.rowcount == 0:
