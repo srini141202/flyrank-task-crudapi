@@ -30,8 +30,8 @@ def init_db():
     connection.close()
 
 def get_task(task_id):
-    connection = sqlite3.connect("tasks.db")
-    cursor = connection.execute("SELECT * FROM tasks WHERE id = ?", (task_id,))
+    connection = psycopg.connect(DATABASE_URL)
+    cursor = connection.execute("SELECT * FROM tasks WHERE id = %s", (task_id,))
     row = cursor.fetchone()
     connection.close()
     if row is None:
@@ -39,11 +39,11 @@ def get_task(task_id):
     return {
             "id": row[0],
             "title": row[1],
-            "done": bool(row[2])
+            "done": row[2]
         }
 
 def get_all_tasks():
-    connection = sqlite3.connect("tasks.db")
+    connection = psycopg.connect(DATABASE_URL)
     cursor = connection.execute("SELECT * FROM tasks")
     rows = cursor.fetchall()
     result = []
@@ -51,7 +51,7 @@ def get_all_tasks():
         result.append({
             "id": row[0],
             "title": row[1],
-            "done": bool(row[2])
+            "done": row[2]
             })
     connection.close()
     return result
