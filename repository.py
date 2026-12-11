@@ -1,12 +1,19 @@
-import sqlite3
+import os, psycopg, sqlite3
+from dotenv import load_dotenv
+
+load_dotenv()
+DATABASE_URL = os.getenv("DATABASE_URL")
+if DATABASE_URL is None:
+    raise RuntimeError("DATABASE_URL is not set. " \
+    "Copy .env.example to .env and fill it in.")
 
 def init_db():
-    connection = sqlite3.connect("tasks.db")
+    connection = psycopg.connect(DATABASE_URL)
     connection.execute("""
         CREATE TABLE IF NOT EXISTS tasks (
-            id INTEGER PRIMARY KEY,
+            id SERIAL PRIMARY KEY,
             title TEXT,
-            done INTEGER
+            done BOOLEAN
         )
     """)
     cursor = connection.execute("SELECT COUNT(*) FROM tasks")
@@ -15,9 +22,9 @@ def init_db():
     if count == 0:
         connection.execute("""
             INSERT INTO tasks (title, done) VALUES
-            ('Sample Task', 1),
-            ('Sample Task 2', 0),
-            ('Sample Task 3', 1);
+            ('Sample Task', TRUE),
+            ('Sample Task 2', FALSE),
+            ('Sample Task 3', TRUE);
             """)
     connection.commit()
     connection.close()
