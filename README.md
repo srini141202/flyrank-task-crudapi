@@ -16,6 +16,16 @@ SQLite is a database that lives in a single file, so there is nothing to install
 - **Git-ignored:** `tasks.db` is local data, so each clone starts with its own fresh database.
 - **Safe queries:** every query that uses a value from a request (ids and titles) passes it through a `?` placeholder (a parameterized query), so user input is never treated as SQL.
 
+## Postgres database (A3, in progress)
+
+This project is moving from SQLite to PostgreSQL. The command below starts a PostgreSQL 17 server in a Docker container named `taskdb`, reachable at `localhost:5432`, with an empty database called `tasks`. Its data is stored in a Docker volume called `taskdata`, so the data survives even if the container is removed and created again.
+
+```bash
+docker run --name taskdb -e POSTGRES_PASSWORD=dev -e POSTGRES_DB=tasks -p 5432:5432 -v taskdata:/var/lib/postgresql/data -d postgres:17
+```
+
+Check it is running with `docker ps`, and open a SQL prompt with `docker exec -it taskdb psql -U postgres -d tasks`. The password `dev` is a placeholder for local development only; later stages read credentials from a git-ignored `.env` file.
+
 ## Install and run
 
 Requires Python 3.10 or newer. Download or clone this repository, open a terminal in its folder, then run (macOS/Linux commands):
