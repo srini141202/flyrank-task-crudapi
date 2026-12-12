@@ -3,6 +3,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from fastapi.exceptions import RequestValidationError
 import repository
+import auth
 
 app = FastAPI()
 
