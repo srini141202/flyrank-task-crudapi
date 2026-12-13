@@ -4,6 +4,7 @@ from pydantic import BaseModel
 from fastapi.exceptions import RequestValidationError
 import repository
 import auth
+from supabase_auth.errors import AuthApiError, AuthWeakPasswordError
 
 app = FastAPI()
 
@@ -19,6 +20,35 @@ class TaskCreate(BaseModel):
 class TaskUpdate(BaseModel):
     title: str | None = None
     done: bool | None = None
+
+class Credentials(BaseModel):
+    email: str | None = None
+    password: str | None = None
+
+@app.post("/auth/signup", status_code=201)
+def signup(post: Credentials):
+    if (post.email is None or post.email.strip() == "") or (post.password is None or post.password.strip() == ""):
+        return JSONResponse(status_code=400, content={"error": "Bad Request: Credentials Email & Password is required and cannot be empty"})
+    try:
+        response = auth.supabase.auth.sign_up(
+            {"email": post.email,
+            "password": post.password})
+    except (AuthApiError, AuthWeakPasswordError):
+        return JSONResponse(status_code=400, content={"error": "Signup failed"})
+    return response.user
+
+@app.post("/auth/login", status_code=200)
+def login(post: Credentials):
+    if (post.email is None or post.email.strip() == "") or (post.password is None or post.password.strip() == ""):
+        return JSONResponse(status_code=400, content={"error": "Bad Request: Credentials Email & Password is required and cannot be empty"})
+    try:
+        response = auth.supabase.auth.sign_in_with_password(
+            {"email": post.email,
+            "password": post.password})
+    except (AuthApiError, AuthWeakPasswordError):
+        return JSONResponse(status_code=401, content={"error": "Invalid login credentials"})
+    return {"access_token": response.session.access_token,
+            "refresh_token": response.session.refresh_token}
 
 @app.get("/", summary="Returns name and version of the API along with available endpoints")
 def read_root():
