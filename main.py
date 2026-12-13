@@ -1,4 +1,4 @@
-from fastapi import FastAPI, Response
+from fastapi import FastAPI, Response, Header
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from fastapi.exceptions import RequestValidationError
@@ -49,6 +49,19 @@ def login(post: Credentials):
         return JSONResponse(status_code=401, content={"error": "Invalid login credentials"})
     return {"access_token": response.session.access_token,
             "refresh_token": response.session.refresh_token}
+
+@app.get("/public/info")
+def public_info():
+    return {"message": "Welcome stranger! This info is public."}
+
+@app.get("/protected/profile")
+def profile(authorization: str | None = Header(default=None)):
+    if (authorization is None or not authorization.startswith("Bearer ")):
+        return JSONResponse(status_code=401, content={"error": "Access token required"})
+    token = authorization.removeprefix("Bearer ")
+    if token.strip() == "":
+        return JSONResponse(status_code=401, content={"error": "Access token required"})
+    return {"message": "token received"}
 
 @app.get("/", summary="Returns name and version of the API along with available endpoints")
 def read_root():
