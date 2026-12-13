@@ -61,7 +61,13 @@ def profile(authorization: str | None = Header(default=None)):
     token = authorization.removeprefix("Bearer ")
     if token.strip() == "":
         return JSONResponse(status_code=401, content={"error": "Access token required"})
-    return {"message": "token received"}
+    try:
+        response = auth.supabase.auth.get_user(token)
+    except AuthApiError:
+        return JSONResponse(status_code=401, content={"error": "Invalid or expired token"})
+    return {"id": response.user.id,
+            "email": response.user.email,
+            "created_at": response.user.created_at}
 
 @app.get("/", summary="Returns name and version of the API along with available endpoints")
 def read_root():
