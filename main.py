@@ -1,4 +1,4 @@
-from fastapi import FastAPI, Response, Header
+from fastapi import FastAPI, Response, Header, HTTPException, Depends
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from fastapi.exceptions import RequestValidationError
@@ -13,6 +13,9 @@ repository.init_db()
 @app.exception_handler(RequestValidationError)
 def handle_invalid_input(request, exc):
     return JSONResponse(status_code=400, content={"error": "Bad request: Invalid input"})
+@app.exception_handler(HTTPException)
+def handle_http_error(request, exc):
+    return JSONResponse(status_code=exc.status_code, content={"error": exc.detail})
 
 class TaskCreate(BaseModel):
     title: str | None = None
@@ -55,19 +58,18 @@ def public_info():
     return {"message": "Welcome stranger! This info is public."}
 
 @app.get("/protected/profile")
-def profile(authorization: str | None = Header(default=None)):
-    if (authorization is None or not authorization.startswith("Bearer ")):
-        return JSONResponse(status_code=401, content={"error": "Access token required"})
-    token = authorization.removeprefix("Bearer ")
-    if token.strip() == "":
-        return JSONResponse(status_code=401, content={"error": "Access token required"})
-    try:
-        response = auth.supabase.auth.get_user(token)
-    except AuthApiError:
-        return JSONResponse(status_code=401, content={"error": "Invalid or expired token"})
-    return {"id": response.user.id,
-            "email": response.user.email,
-            "created_at": response.user.created_at}
+def profile(user = Depends(auth.require_user)):
+    return user
+
+@app.get("/protected/dashboard")
+def dashboard(user = Depends(auth.require_user)):
+    return {"message": "Welcome to your dashboard",
+            "email": user["email"]}
+
+@app.post("/auth/logout", status_code=204)
+def logout(token= Depends(auth.get_token)):
+    auth.end_session(token)
+    return Response(status_code=204)
 
 @app.get("/", summary="Returns name and version of the API along with available endpoints")
 def read_root():
