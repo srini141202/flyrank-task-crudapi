@@ -1,23 +1,36 @@
 # Task API
 
-A CRUD API for managing a to-do list: you can create, read, update and delete tasks. Built with Python and FastAPI, stored in PostgreSQL, and packaged with Docker so the whole stack starts with one command.
+A CRUD API for managing a to-do list: you can create, read, update and delete tasks. Built with Python and FastAPI, stored in PostgreSQL, and packaged with Docker so the whole stack starts with one command. Users can sign up, log in and log out; [Supabase Auth](https://supabase.com/docs/guides/auth) stores the accounts and passwords, and some routes need a valid access token.
 
-This project grew in three steps without changing the API (same endpoints, same requests, same responses): an in-memory list, then SQLite, and now PostgreSQL running in Docker.
+This project grew in steps: an in-memory list, then SQLite, then PostgreSQL in Docker (all with the same task API), and then authentication.
 
 ## Quick start
 
-Requires [Docker](https://www.docker.com/) (with Docker Compose). Nothing else needs to be installed.
+You need [Docker](https://www.docker.com/) (with Docker Compose) and a free [Supabase](https://supabase.com/) account.
+
+### 1. Set up Supabase
+
+1. Create a new project in the Supabase dashboard.
+2. Under **Authentication → Sign In / Providers**, keep the Email provider enabled. For local practice this project runs with **Confirm email** turned off, so a new user can log in straight away. Leave it on for any real application.
+3. Copy your **Project URL** and your **publishable key** (`sb_publishable_...`, under **Settings → API Keys**). Never use a secret or `service_role` key here.
+
+### 2. Get the code and configure it
 
 ```bash
 git clone https://github.com/srini141202/flyrank-task-crudapi.git
 cd flyrank-task-crudapi
 cp .env.example .env
-docker compose up
 ```
 
-Then open http://localhost:3000/docs to try the API in Swagger UI. The first run builds the app image and downloads PostgreSQL, so it takes a little longer; later runs are fast.
+Open `.env` and replace the `change_me` values of `SUPABASE_URL` and `SUPABASE_KEY` with your own. You can also change the database password before the first run.
 
-Edit `.env` before the first run if you want a different database password. Press Ctrl+C to stop; to start it again later, run `docker compose up` again.
+### 3. Run
+
+```bash
+docker compose up --build
+```
+
+Then open http://localhost:3000/docs to try the API in Swagger UI. The first run builds the app image and downloads PostgreSQL, so it takes a little longer; later runs are fast. Press Ctrl+C to stop; to start it again later, run `docker compose up` again.
 
 ## How it works
 
@@ -31,6 +44,7 @@ Edit `.env` before the first run if you want a different database password. Pres
 Code layout:
 
 - `main.py`: the FastAPI routes. They validate input and choose status codes and JSON responses, and contain no SQL.
+- `auth.py`: the Supabase client and the reusable guard that protected routes depend on.
 - `repository.py`: all the database code (the repository pattern). Every query uses `%s` placeholders (parameterized queries), so user input is never treated as SQL.
 - `Dockerfile`: builds the app image (`python:3.13-slim`, installs `requirements.txt` first so code changes reuse the cached dependency layer).
 
@@ -42,20 +56,66 @@ Settings come from environment variables, never from the code. `.env.example` li
 |----------|----------|
 | `POSTGRES_PASSWORD` | The database password. Compose uses it for the `db` service and to build the app's connection string. |
 | `DATABASE_URL` | The connection string the app reads. Inside Docker, Compose sets it for you (host `db`); the value in `.env` is for running the app outside Docker. |
+| `SUPABASE_URL` | Your Supabase project URL. |
+| `SUPABASE_KEY` | Your Supabase publishable key. |
 
-If `DATABASE_URL` is missing, the app refuses to start with a clear error instead of failing later.
+If `DATABASE_URL`, `SUPABASE_URL` or `SUPABASE_KEY` is missing, the app refuses to start with a clear error instead of failing later.
 
 ## Endpoints
 
-| Method | Path | What it does | Success | Errors |
-|--------|------|--------------|---------|--------|
-| GET | `/` | API name, version and endpoints | 200 | none |
-| GET | `/health` | Health check | 200 | none |
-| GET | `/tasks` | List all tasks | 200 | none |
-| GET | `/tasks/{task_id}` | Get one task | 200 | 404 |
-| POST | `/tasks` | Create a task | 201 | 400 |
-| PUT | `/tasks/{task_id}` | Update a task's title and/or done | 200 | 400, 404 |
-| DELETE | `/tasks/{task_id}` | Delete a task | 204 | 404 |
+| Method | Path | What it does | Token needed | Success | Errors |
+|--------|------|--------------|:------------:|---------|--------|
+| POST | `/auth/signup` | Create an account | No | 201 | 400 |
+| POST | `/auth/login` | Log in, get an access token and a refresh token | No | 200 | 400, 401 |
+| POST | `/auth/logout` | End the session | **Yes** | 204 | 401 |
+| GET | `/public/info` | A public message | No | 200 | none |
+| GET | `/protected/profile` | The logged-in user's id, email and creation date | **Yes** | 200 | 401 |
+| GET | `/protected/dashboard` | A welcome message with your email | **Yes** | 200 | 401 |
+| GET | `/` | API name, version and endpoints | No | 200 | none |
+| GET | `/health` | Health check | No | 200 | none |
+| GET | `/tasks` | List all tasks | No | 200 | none |
+| GET | `/tasks/{task_id}` | Get one task | No | 200 | 404 |
+| POST | `/tasks` | Create a task | No | 201 | 400 |
+| PUT | `/tasks/{task_id}` | Update a task's title and/or done | No | 200 | 400, 404 |
+| DELETE | `/tasks/{task_id}` | Delete a task | No | 204 | 404 |
+
+The task routes are public: the assignment did not ask for them to be protected.
+
+## Authentication
+
+A protected route needs this header:
+
+```
+Authorization: Bearer <access_token>
+```
+
+In Swagger UI, call `/auth/login`, copy the `access_token`, click **Authorize** and paste it (without the word `Bearer`).
+
+With `curl`, replace the placeholders with your own values:
+
+```bash
+curl -i -X POST http://localhost:3000/auth/signup -H "Content-Type: application/json" -d '{"email":"<your-email>","password":"<your-password>"}'
+curl -i -X POST http://localhost:3000/auth/login -H "Content-Type: application/json" -d '{"email":"<your-email>","password":"<your-password>"}'
+curl -i http://localhost:3000/protected/profile -H "Authorization: Bearer <access_token>"
+curl -i -X POST http://localhost:3000/auth/logout -H "Authorization: Bearer <access_token>"
+```
+
+| Situation | Response |
+|-----------|----------|
+| Signup or login without an email or password | 400 |
+| Supabase refuses a signup (for example a weak password or an existing email) | 400 `{"error": "Signup failed"}` |
+| Wrong login details | 401 `{"error": "Invalid login credentials"}` |
+| No bearer token | 401 `{"error": "Access token required"}` |
+| Invalid, expired or logged-out token | 401 `{"error": "Invalid or expired token"}` |
+
+### Security notes and limits
+
+- The guard asks Supabase to check the token on every protected request. After logout, this API rejected the same access token. The token itself stays validly signed until it expires, so a service that only checks the signature could still accept it.
+- Logout calls `supabase.auth.admin.sign_out(token)` with the publishable key. The simpler `sign_out()` uses the session stored on the server's shared client, which could belong to another user. The Python documentation does not describe this method, so it was verified by testing with the pinned `supabase==2.34.1`. It uses Supabase's default `global` scope, which signs out all of that user's sessions.
+- Although the signup error message is generic, a 201 versus a 400 can still reveal whether an email is registered.
+- There is no refresh route: when the access token expires, log in again.
+- A Supabase outage is not handled or tested.
+- This setup is for local development (plain HTTP).
 
 A task looks like this:
 
@@ -63,7 +123,7 @@ A task looks like this:
 {"id": 1, "title": "Sample Task", "done": true}
 ```
 
-Errors are returned as JSON, for example `{"error": "Task 99 not found"}`. A `task_id` that is not a number returns 400.
+Task errors are returned as JSON, for example `{"error": "Task 99 not found"}`. A `task_id` that is not a number returns 400.
 
 ## Request bodies
 
@@ -104,11 +164,12 @@ docker compose exec db psql -U postgres -d tasks
 
 ## Project history
 
-The API contract (endpoints, requests, responses) stayed the same through every step; only where the data is stored changed:
+For A1 to A3 the task API stayed the same and only the storage changed:
 
 1. **A1:** in-memory list (data lost on restart).
 2. **A2:** SQLite file database (`tasks.db`), using `?` placeholders for safe queries.
 3. **A3:** PostgreSQL in Docker, with the database code moved into `repository.py` and the whole stack started by Docker Compose.
+4. **A4:** signup, login, logout and protected routes with Supabase Auth.
 
 The A2 version is the commit `af21ace` in this repository's history. While exploring the A2 SQLite database in DB Browser for SQLite, I ran:
 
@@ -124,4 +185,4 @@ It returned the two completed tasks, ids 1 and 3, because `WHERE done = 1` keeps
 
 Open http://localhost:3000/docs for interactive documentation of every endpoint.
 
-![Swagger UI showing all endpoints](swagger.png)
+![Swagger UI showing all endpoints, with padlocks on the protected routes](swagger-auth.png)
