@@ -1,8 +1,11 @@
+import json
 import time
+from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urljoin
 import requests
 from bs4 import BeautifulSoup
+from parser import parse_book
 
 START_URL = "https://books.toscrape.com/catalogue/page-1.html"
 DELAY_SECONDS = 1.0  # the PDF's minimum is 0.5 s; 1 s is a safe margin
@@ -43,13 +46,27 @@ def cache_name(url):
     return "cache/catalogue-" + url.split("/")[-1]
 
 
+def book_cache_name(url):
+    # every book page ends in index.html, so use the folder name instead
+    return "cache/book-" + url.split("/")[-2] + ".html"
+
+
+def file_time(cache_file):
+    seconds = Path(cache_file).stat().st_mtime
+    return datetime.fromtimestamp(seconds, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
 page_url = START_URL
 all_links = []
+source_of = {}
 pages_done = 0
 
 while page_url is not None and pages_done < MAX_PAGES:
     html = get_page(page_url, cache_name(page_url))
-    all_links.extend(get_book_links(html, page_url))
+    links = get_book_links(html, page_url)
+    all_links.extend(links)
+    for link in links:
+        source_of[link] = page_url
     pages_done += 1
 
     soup = BeautifulSoup(html, "html.parser")
@@ -61,3 +78,12 @@ while page_url is not None and pages_done < MAX_PAGES:
 
 unique_urls = set(all_links)
 print("catalogue_pages=" + str(pages_done), "discovered=" + str(len(all_links)), "unique_urls=" + str(len(unique_urls)))
+
+records = []
+for book_url in sorted(unique_urls):
+    cache_file = book_cache_name(book_url)
+    book_html = get_page(book_url, cache_file)
+    records.append(parse_book(book_html, book_url, source_of[book_url], file_time(cache_file)))
+
+print(json.dumps(records[0], indent=2, ensure_ascii=False))
+print("detail_pages=" + str(len(records)))
