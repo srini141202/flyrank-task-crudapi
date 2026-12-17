@@ -1,37 +1,16 @@
 import json
-import time
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urljoin
-import requests
 from bs4 import BeautifulSoup
+from fetcher import get_page, stats
 from parser import parse_book
 from models import make_record
 
 START_URL = "https://books.toscrape.com/catalogue/page-1.html"
-DELAY_SECONDS = 1.0  # the PDF's minimum is 0.5 s; 1 s is a safe margin
 MAX_PAGES = 3
-USER_AGENT = "FlyRankInternship-A9/1.0 (+https://github.com/srini141202/flyrank-task-crudapi)"
-TIMEOUT_SECONDS = 10
 
-
-def get_page(url, cache_file):
-    path = Path(cache_file)
-    if path.exists():
-        print("CACHE HIT", len(path.read_text(encoding="utf-8")), "characters")
-        return path.read_text(encoding="utf-8")
-
-    time.sleep(DELAY_SECONDS)
-    response = requests.get(url, headers={"User-Agent": USER_AGENT}, timeout=TIMEOUT_SECONDS)
-    if response.status_code != 200:
-        print("FAILED, status", response.status_code)
-        return None
-
-    response.encoding = "utf-8"  # the page declares UTF-8; requests would guess ISO-8859-1
-    path.parent.mkdir(exist_ok=True)
-    path.write_text(response.text, encoding="utf-8")
-    print("FETCH", len(response.text), "characters")
-    return response.text
+start = datetime.now(timezone.utc)
 
 
 def get_book_links(html, page_url):
@@ -64,6 +43,8 @@ pages_done = 0
 
 while page_url is not None and pages_done < MAX_PAGES:
     html = get_page(page_url, cache_name(page_url))
+    if html is None:
+        break
     links = get_book_links(html, page_url)
     all_links.extend(links)
     for link in links:
@@ -83,8 +64,13 @@ print("catalogue_pages=" + str(pages_done), "discovered=" + str(len(all_links)),
 records = []
 for book_url in sorted(unique_urls):
     cache_file = book_cache_name(book_url)
-    book_html = get_page(book_url, cache_file)
-    records.append(parse_book(book_html, book_url, source_of[book_url], file_time(cache_file)))
+    try:
+        book_html = get_page(book_url, cache_file)
+        if book_html is None:
+            continue
+        records.append(parse_book(book_html, book_url, source_of[book_url], file_time(cache_file)))
+    except Exception as error:
+        stats["failed_pages"].append({"url": book_url, "reason": str(error)})
 
 print(json.dumps(records[0], indent=2, ensure_ascii=False))
 print("detail_pages=" + str(len(records)))
@@ -104,3 +90,17 @@ Path("output").mkdir(exist_ok=True)
 Path("output/books.json").write_text(json.dumps(list(good.values()), indent=2, ensure_ascii=False), encoding="utf-8")
 Path("output/errors.json").write_text(json.dumps(errors, indent=2, ensure_ascii=False), encoding="utf-8")
 print("valid=" + str(len(good)), "invalid=" + str(len(errors)))
+
+finished = datetime.now(timezone.utc)
+report = {
+    "start_time": start.strftime("%Y-%m-%dT%H:%M:%SZ"),
+    "duration_seconds": round((finished - start).total_seconds(), 1),
+    "pages_fetched": stats["fetched"],
+    "cache_hits": stats["cache_hits"],
+    "valid_records": len(good),
+    "invalid_records": len(errors),
+    "failed_pages": len(stats["failed_pages"]),
+    "failures": stats["failed_pages"],
+}
+Path("output/run-report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+print("failed_pages=" + str(report["failed_pages"]))
