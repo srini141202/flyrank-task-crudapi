@@ -6,6 +6,7 @@ from urllib.parse import urljoin
 import requests
 from bs4 import BeautifulSoup
 from parser import parse_book
+from models import make_record
 
 START_URL = "https://books.toscrape.com/catalogue/page-1.html"
 DELAY_SECONDS = 1.0  # the PDF's minimum is 0.5 s; 1 s is a safe margin
@@ -87,3 +88,19 @@ for book_url in sorted(unique_urls):
 
 print(json.dumps(records[0], indent=2, ensure_ascii=False))
 print("detail_pages=" + str(len(records)))
+
+good = {}
+errors = []
+
+for raw in records:
+    try:
+        book = make_record(raw)
+    except ValueError as error:
+        errors.append({"product_url": raw["product_url"], "reason": str(error)})
+    else:
+        good[book.product_url] = book.model_dump()
+
+Path("output").mkdir(exist_ok=True)
+Path("output/books.json").write_text(json.dumps(list(good.values()), indent=2, ensure_ascii=False), encoding="utf-8")
+Path("output/errors.json").write_text(json.dumps(errors, indent=2, ensure_ascii=False), encoding="utf-8")
+print("valid=" + str(len(good)), "invalid=" + str(len(errors)))
