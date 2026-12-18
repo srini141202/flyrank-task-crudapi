@@ -98,7 +98,7 @@ The data is already in the HTML that the server sends, so a browser would only a
 
 ## Limitation
 
-If fetching one of the three catalogue pages fails with an unexpected error such as a connection error (for example, no internet and an empty cache), the run stops without writing a report. A failed book page is handled and reported, and a catalogue page that answers with an error status or times out is recorded and stops the crawl, but a connection error on a catalogue page is not caught. There is also no backoff or `Retry-After` handling, only one plain retry.
+If fetching one of the three catalogue pages fails with an unexpected error such as a connection error (for example, no internet and an empty cache), the run stops without writing a report. A failed book page is handled and reported, and a catalogue page that answers with an error status or times out is recorded and stops the crawl, but a connection error on a catalogue page is not caught. There is also no backoff or `Retry-After` handling, only one plain retry. Finally, `fetched_at` for a cached page is read from the cache file's modification time, so copying or restoring the `cache/` folder changes it to the time of the copy.
 
 ## Ethics note
 
