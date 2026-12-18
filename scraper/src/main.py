@@ -72,7 +72,8 @@ for book_url in sorted(unique_urls):
     except Exception as error:
         stats["failed_pages"].append({"url": book_url, "reason": str(error)})
 
-print(json.dumps(records[0], indent=2, ensure_ascii=False))
+if records:
+    print(json.dumps(records[0], indent=2, ensure_ascii=False))
 print("detail_pages=" + str(len(records)))
 
 good = {}
