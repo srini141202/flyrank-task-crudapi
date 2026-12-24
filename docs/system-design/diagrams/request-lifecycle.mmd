@@ -1,0 +1,36 @@
+%%{init: {"theme": "base", "themeVariables": {"fontFamily": "Arial, Helvetica, sans-serif", "fontSize": "15px", "actorBkg": "#FFFFFF", "actorBorder": "#5E5E5E", "actorTextColor": "#2C2C2C", "signalColor": "#444444", "signalTextColor": "#2C2C2C", "noteBkgColor": "#FAEEDA", "noteBorderColor": "#854F0B", "noteTextColor": "#412402", "activationBkgColor": "#E6F1FB", "activationBorderColor": "#185FA5", "sequenceNumberColor": "#FFFFFF"}, "sequence": {"mirrorActors": false, "width": 130, "actorMargin": 30, "noteMargin": 10, "messageMargin": 32, "boxMargin": 8}}}%%
+%% Request lifecycle of POST /triage, success path. Status: PROPOSED (nothing here is implemented yet).
+%% Solid arrow = request or call. Dashed arrow = response or return value.
+%% Blue activation bar = that component is busy or waiting (synchronous).
+%% Failure paths are drawn separately in failure-handling.md.
+%% The rendered picture is request-lifecycle.svg (Mermaid 11.17.2, htmlLabels off).
+sequenceDiagram
+    autonumber
+    box rgb(239,239,239) Client side
+        participant C as Client<br/>(curl)
+    end
+    box rgb(225,245,238) Our application: api container
+        participant R as main.py<br/>route
+        participant S as Triage service<br/>(llm/)
+        participant K as SDK client<br/>(llm/)
+    end
+    box rgb(250,236,231) External AI provider
+        participant O as OpenRouter
+        participant M as AI model
+    end
+
+    C->>+R: HTTP POST /triage<br/>{"text": ...}
+    Note over R: Input validation<br/>bad input: 400, stop
+    R->>+S: call triage(text)
+    Note over S: Kill switch / stub check<br/>off or stub: answer now
+    Note over S: Build system + user<br/>messages from<br/>prompts/triage-v1.md
+    S->>+K: call with messages
+    K->>+O: HTTPS POST<br/>/chat/completions<br/>API key + timeout
+    O->>+M: forward
+    M-->>-O: text + tokens
+    O-->>-K: HTTP 200 OK, JSON
+    K-->>-S: return res object<br/>(raw text: untrusted)
+    Note over S: Output check: parse JSON,<br/>check schema. Fail: repair<br/>once, then 422 + quarantine
+    Note over S: Log usage line: prompt<br/>version, model, tokens, ms
+    S-->>-R: return validated result<br/>(trusted)
+    R-->>-C: HTTP 200 OK<br/>job-card JSON

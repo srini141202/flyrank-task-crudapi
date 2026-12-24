@@ -1,0 +1,70 @@
+%% Failure handling of POST /triage. Status: PROPOSED (nothing here is implemented yet).
+%% Hexagon = decision. Rounded box = HTTP response the client receives.
+%% Orange thick arrow = another AI call (retry or repair). Dashed outline = detail still OPEN.
+%% "This call" = one AI operation: the first call and the repair call each allow one retry.
+%% The rendered picture is failure-handling.svg (Mermaid 11.17.2, htmlLabels off, fontSize 19px,
+%% nodeSpacing 22, rankSpacing 40, subGraphTitleMargin 4/14; group titles repositioned after rendering).
+flowchart TB
+    REQ["POST /triage arrives"]:::start
+
+    subgraph before["Before any AI call"]
+        INV{{"Input<br/>valid?"}}:::check
+        EN{{"LLM_ENABLED<br/>is true?"}}:::check
+    end
+
+    subgraph provider["Calling OpenRouter"]
+        SEND["Send request<br/>with a time limit"]:::aicall
+        ANS{{"What<br/>came back?"}}:::check
+        KIND{{"Daily quota<br/>used up?<br/>(how: OPEN)"}}:::undecided
+        RET{{"This call already<br/>retried once?"}}:::check
+        WAIT["Wait, then retry<br/>(delay: OPEN)"]:::undecided
+    end
+
+    subgraph output["Checking the AI answer"]
+        VAL{{"Output<br/>valid?"}}:::check
+        REP{{"Already<br/>repaired once?"}}:::check
+        FIX["Ask the AI to<br/>repair its answer"]:::aicall
+        QUA["Write to<br/>quarantine log"]:::log
+    end
+
+    R400(["400<br/>names the bad field"]):::client
+    R503A(["503<br/>switched off"]):::server
+    R503B(["503<br/>unavailable"]):::server
+    R50X(["504 if timeout<br/>503 otherwise"]):::server
+    R200(["200<br/>checked result"]):::ok
+    R422(["422<br/>no usable answer"]):::client
+
+    REQ --> INV
+    INV -->|no| R400
+    INV -->|yes| EN
+    EN -->|no| R503A
+    EN -->|yes| SEND
+    SEND --> ANS
+    ANS -->|"400, 401, 403<br/>permanent"| R503B
+    ANS -->|429| KIND
+    KIND -->|yes| R503B
+    KIND -->|no| RET
+    ANS -->|"timeout, 5xx or<br/>connection failure"| RET
+    RET -->|yes| R50X
+    RET -->|no| WAIT
+    WAIT ==> SEND
+    ANS -->|200| VAL
+    VAL -->|yes| R200
+    VAL -->|no| REP
+    REP -->|no| FIX
+    FIX ==> SEND
+    REP -->|yes| QUA
+    QUA --> R422
+
+    classDef start fill:#EFEFEF,stroke:#5E5E5E,color:#2C2C2C,stroke-width:1.5px
+    classDef check fill:#E6F1FB,stroke:#185FA5,color:#042C53,stroke-width:1.5px
+    classDef aicall fill:#EEEDFE,stroke:#534AB7,color:#26215C,stroke-width:1.5px
+    classDef undecided fill:#FFFFFF,stroke:#854F0B,color:#412402,stroke-width:2px,stroke-dasharray:5 4
+    classDef log fill:#FAEEDA,stroke:#854F0B,color:#412402,stroke-width:1.5px
+    classDef ok fill:#D9F2E3,stroke:#1E7B45,color:#0B3D20,stroke-width:2px
+    classDef client fill:#FFF0C9,stroke:#8A6500,color:#3F2E00,stroke-width:2px
+    classDef server fill:#FBE0DC,stroke:#A32D2D,color:#501313,stroke-width:2px
+    style before fill:#F7FAFD,stroke:#9DB8D2
+    style provider fill:#F8F7FE,stroke:#B3AEE0
+    style output fill:#FDFAF4,stroke:#D6BD8C
+    linkStyle 13,18 stroke:#C2570C,stroke-width:3px
