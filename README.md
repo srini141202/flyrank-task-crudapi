@@ -58,8 +58,13 @@ Settings come from environment variables, never from the code. `.env.example` li
 | `DATABASE_URL` | The connection string the app reads. Inside Docker, Compose sets it for you (host `db`); the value in `.env` is for running the app outside Docker. |
 | `SUPABASE_URL` | Your Supabase project URL. |
 | `SUPABASE_KEY` | Your Supabase publishable key. |
+| `LLM_BASE_URL` | The AI provider's address. The example uses OpenRouter. |
+| `LLM_API_KEY` | Your own API key for that provider. Keep it only in `.env`. |
+| `LLM_MODEL` | Which model to ask. `openrouter/free` lets OpenRouter pick a free one. |
 
 If `DATABASE_URL`, `SUPABASE_URL` or `SUPABASE_KEY` is missing, the app refuses to start with a clear error instead of failing later.
+
+The three `LLM_` settings are currently used only by the test script `llm/hello.py`; the API runs without them.
 
 ## Endpoints
 
