@@ -7,7 +7,9 @@ from fastapi.exceptions import RequestValidationError
 import repository
 import auth
 from supabase_auth.errors import AuthApiError, AuthWeakPasswordError
+from openai import OpenAIError
 from llm.schema import TriageResult
+from llm.triage import ask_model
 
 app = FastAPI()
 
@@ -147,7 +149,7 @@ def triage(body: Any = Body()):
     if not isinstance(body, dict):
         return JSONResponse(status_code=400, content={"error": "body: must be a JSON object"})
     try:
-        TriageRequest.model_validate(body)
+        data = TriageRequest.model_validate(body)
     except ValidationError as exc:
         problem = exc.errors()[0]
         # Pydantic gives no field name when the name itself is unreadable.
@@ -155,4 +157,9 @@ def triage(body: Any = Body()):
         return JSONResponse(status_code=400, content={"error": f"{field}: {problem['msg']}"})
     if os.getenv("LLM_STUB") == "1":
         return STUB_RESULT
-    return JSONResponse(status_code=503, content={"error": "Triage is not available"})
+    try:
+        answer = ask_model(data.text)
+    except OpenAIError as exc:
+        print(f"AI call failed: {type(exc).__name__}")
+        return JSONResponse(status_code=503, content={"error": "Triage is not available"})
+    return {"answer": answer}   # temporary: the raw AI text, not checked yet
