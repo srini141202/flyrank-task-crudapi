@@ -1,10 +1,13 @@
-from fastapi import FastAPI, Response, Header, HTTPException, Depends
+import os
+from typing import Any
+from fastapi import FastAPI, Response, Header, HTTPException, Depends, Body
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from fastapi.exceptions import RequestValidationError
 import repository
 import auth
 from supabase_auth.errors import AuthApiError, AuthWeakPasswordError
+from llm.schema import TriageResult
 
 app = FastAPI()
 
@@ -27,6 +30,18 @@ class TaskUpdate(BaseModel):
 class Credentials(BaseModel):
     email: str | None = None
     password: str | None = None
+
+class TriageRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    text: str = Field(min_length=1, max_length=2000)
+
+STUB_RESULT = TriageResult(
+    category="billing",
+    urgency="high",
+    confidence=0.95,
+    reason="The customer says they were charged twice.",
+)
 
 @app.post("/auth/signup", status_code=201)
 def signup(post: Credentials):
@@ -126,3 +141,18 @@ def delete_task(task_id: int):
     if deleted is False:
         return JSONResponse(status_code=404, content={"error": f"Task {task_id} not found"})
     return Response(status_code=204)
+
+@app.post("/triage", summary="Sorts a customer support message")
+def triage(body: Any = Body()):
+    if not isinstance(body, dict):
+        return JSONResponse(status_code=400, content={"error": "body: must be a JSON object"})
+    try:
+        TriageRequest.model_validate(body)
+    except ValidationError as exc:
+        problem = exc.errors()[0]
+        # Pydantic gives no field name when the name itself is unreadable.
+        field = problem["loc"][0] if problem["loc"] else "body"
+        return JSONResponse(status_code=400, content={"error": f"{field}: {problem['msg']}"})
+    if os.getenv("LLM_STUB") == "1":
+        return STUB_RESULT
+    return JSONResponse(status_code=503, content={"error": "Triage is not available"})

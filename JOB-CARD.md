@@ -1,7 +1,8 @@
 # Job card: `POST /triage`
 
-> **Status:** Not implemented yet. This is the contract that the endpoint, the prompt and the
-> evaluation cases will be built from.
+> **Status:** Partly implemented. The endpoint, input checks and output form exist, and stub mode
+> returns a fake answer. The AI is not connected yet. This is the contract that the endpoint, the
+> prompt and the evaluation cases are built from.
 
 ## 1. What it does
 

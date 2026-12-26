@@ -46,6 +46,7 @@ Code layout:
 - `main.py`: the FastAPI routes. They validate input and choose status codes and JSON responses, and contain no SQL.
 - `auth.py`: the Supabase client and the reusable guard that protected routes depend on.
 - `repository.py`: all the database code (the repository pattern). Every query uses `%s` placeholders (parameterized queries), so user input is never treated as SQL.
+- `llm/schema.py`: the output form. It lists the only values and limits allowed in a triage answer.
 - `Dockerfile`: builds the app image (`python:3.13-slim`, installs `requirements.txt` first so code changes reuse the cached dependency layer).
 
 ## Configuration
@@ -61,10 +62,11 @@ Settings come from environment variables, never from the code. `.env.example` li
 | `LLM_BASE_URL` | The AI provider's address. The example uses OpenRouter. |
 | `LLM_API_KEY` | Your own API key for that provider. Keep it only in `.env`. |
 | `LLM_MODEL` | Which model to ask. `openrouter/free` lets OpenRouter pick a free one. |
+| `LLM_STUB` | `1` returns a fixed fake answer without calling the AI. Any other value turns this off. |
 
 If `DATABASE_URL`, `SUPABASE_URL` or `SUPABASE_KEY` is missing, the app refuses to start with a clear error instead of failing later.
 
-The three `LLM_` settings are currently used only by the test script `llm/hello.py`; the API runs without them.
+`LLM_BASE_URL`, `LLM_API_KEY` and `LLM_MODEL` are currently used only by the test script `llm/hello.py`; the API runs without them. `/triage` does not call the AI yet: with `LLM_STUB=1` it returns the fake answer, otherwise it returns 503.
 
 ## Endpoints
 
@@ -83,6 +85,7 @@ The three `LLM_` settings are currently used only by the test script `llm/hello.
 | POST | `/tasks` | Create a task | No | 201 | 400 |
 | PUT | `/tasks/{task_id}` | Update a task's title and/or done | No | 200 | 400, 404 |
 | DELETE | `/tasks/{task_id}` | Delete a task | No | 204 | 404 |
+| POST | `/triage` | Sort a customer support message | No | 200 | 400, 503 |
 
 The task routes are public: the assignment did not ask for them to be protected.
 
@@ -149,6 +152,38 @@ content-length: 42
 content-type: application/json
 
 {"id":1,"title":"Sample Task","done":true}
+```
+
+## Triage
+
+`POST /triage` sorts a customer support message by category and urgency. The full contract is in [`JOB-CARD.md`](JOB-CARD.md).
+
+The body has one field, `text`: a string of 1 to 2,000 characters that is not only spaces. No other fields are allowed.
+
+These examples use stub mode (`LLM_STUB=1`), which returns **the same fake answer for every valid message**. Use invented messages only, never real customer data.
+
+A valid message:
+
+```bash
+curl -i -X POST http://localhost:3000/triage -H "Content-Type: application/json" -d '{"text":"I was charged twice this month!"}'
+```
+
+Returns 200:
+
+```json
+{"category":"billing","urgency":"high","confidence":0.95,"reason":"The customer says they were charged twice."}
+```
+
+A message broken on purpose (`text` is missing):
+
+```bash
+curl -i -X POST http://localhost:3000/triage -H "Content-Type: application/json" -d '{}'
+```
+
+Returns 400, naming the field:
+
+```json
+{"error":"text: Field required"}
 ```
 
 ## The database
