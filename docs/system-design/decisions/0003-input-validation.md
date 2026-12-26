@@ -1,8 +1,8 @@
 # ADR 0003: Input validation — field-specific HTTP 400 for `/triage`
 
 - **Status:** Accepted
-- **Implemented:** No. Planned for Stage 1.
-- **Not covered here:** the exact wording of the messages (Stage 1). The maximum length of `text` is
+- **Implemented:** Yes, in Stage 1.
+- **Not covered here:** the exact wording of the messages, which comes from Pydantic. The maximum length of `text` is
   2,000 characters, set in [`JOB-CARD.md`](../../../JOB-CARD.md).
 
 ## Context and problem
@@ -82,11 +82,12 @@ AI's answer in Stage 3, so there is one idea to learn and maintain.
 - **A body that is valid JSON but not an object**, such as `[]`, has no field to name either. `/triage`
   returns a 400 that refers to the body.
 - **Whitespace-only text** is not caught by a minimum length alone. The text must be stripped first.
-- **Several errors at once:** whether to report the first or all of them is decided in Stage 1.
+- **Several errors at once:** only the first one is reported.
+- **An unreadable field name** (a broken Unicode character) gives Pydantic no field to name, so the 400 refers to the body.
 
 ## Evidence
 
-Checked with small throwaway scripts that used the project's installed FastAPI and
+**Before the decision.** Checked with small throwaway scripts that used the project's installed FastAPI and
 Pydantic and a copy of the shared handler. **The real application was not run or changed.**
 
 - Option A returned a 400 naming `text` for missing, wrong-type, empty and overlong values, and the
@@ -95,4 +96,10 @@ Pydantic and a copy of the shared handler. **The real application was not run or
 - Whitespace-only text was tested on the Pydantic model alone: accepted with only a minimum length,
   rejected when stripping was added.
 
-These results must be confirmed again on the real endpoint in Stage 1.
+**On the real endpoint (Stage 1).** `main.py` was tested with a fake in-memory database:
+
+- `/triage` returned a 400 naming `text` for missing, wrong-type, empty, whitespace-only and overlong values, a 400 naming an
+  extra field, and the general 400 for malformed JSON.
+- 22 requests to the existing routes got the same replies before and after the change. Successful logins were not tested.
+
+A missing `text` was also checked with `curl` against the app running in Docker.

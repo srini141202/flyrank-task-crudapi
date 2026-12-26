@@ -1,7 +1,8 @@
 # ADR 0001: Project structure for the triage endpoint
 
 - **Status:** Accepted
-- **Implemented:** No. This records the decision; `llm/` holds only a connection test script so far.
+- **Implemented:** Partly. `/triage` is in the existing app and `llm/` holds the output schema. The code that calls the AI
+  does not exist yet.
 - **Covers:** where the LLM code lives, and whether `/triage` joins the existing app or becomes a separate service.
 
 ## Context and problem

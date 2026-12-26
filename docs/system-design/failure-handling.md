@@ -1,9 +1,10 @@
 # Failure handling: `POST /triage`
 
-> **Status: PROPOSED DESIGN — not yet implemented.**
+> **Status: PARTLY IMPLEMENTED (Stage 1).** Only the two **400** rows in the table below exist in code.
+> The AI is not connected yet, so a valid message gets a 503 unless stub mode is on.
 > The decisions on this page are approved ([ADR 0003](decisions/0003-input-validation.md) and
 > [ADR 0004](decisions/0004-retry-and-error-handling.md)),
-> but none of this behaviour exists in code yet. Details still to be decided are marked **OPEN**.
+> but the rest of this behaviour does not exist in code yet. Details still to be decided are marked **OPEN**.
 
 This page describes what happens when a request does not go to plan. The success path is in
 [request-lifecycle.md](request-lifecycle.md); the components are in [architecture.md](architecture.md).

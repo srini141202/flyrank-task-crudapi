@@ -1,8 +1,9 @@
 # Request lifecycle: `POST /triage`
 
-> **Status: PROPOSED DESIGN — not yet implemented.**
-> None of the steps below exist in code yet. This page describes the planned journey of
-> one request and will be updated stage by stage as each part is built and tested.
+> **Status: PARTLY IMPLEMENTED (Stage 1).**
+> Built: steps R1 to R3, and the stub part of R5. With `LLM_STUB=1` the route returns a fixed fake answer; otherwise it
+> returns 503, because the AI is not connected yet. For now the stub check is in `main.py`, not in `llm/`.
+> Everything else on this page is planned and will be updated stage by stage as it is built and tested.
 > Decisions that are still **open** are marked as such.
 
 This page follows one successful request from the client to the model and back. Failure

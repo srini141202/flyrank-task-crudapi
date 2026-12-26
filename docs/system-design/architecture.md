@@ -1,8 +1,9 @@
 # Architecture: `POST /triage`
 
-> **Status: PROPOSED DESIGN — not yet implemented.**
-> `POST /triage` is not in `main.py` yet, and `prompts/` and `evals/` do not exist yet. `llm/` holds only
-> `hello.py`, a throwaway script that checks the connection to the provider.
+> **Status: PARTLY IMPLEMENTED (Stage 1).**
+> Built: the `POST /triage` route, input validation, the output schema and stub mode. **The AI is not connected yet**:
+> with `LLM_STUB=1` the route returns a fixed fake answer, otherwise it returns 503.
+> `prompts/` and `evals/` do not exist yet.
 > Components with a **dashed outline** are not built yet or not finished. Components with a **solid outline** exist today.
 > This page will be updated stage by stage as each part is built and tested.
 
@@ -23,7 +24,7 @@ What happens when something fails: [failure-handling.md](failure-handling.md).
 
 | Visual | Meaning |
 |---|---|
-| Solid outline | Exists today (built and tested in earlier assignments) |
+| Solid outline | Exists today (built and tested) |
 | Dashed outline | Proposed: not built yet, or not finished. `.env` and `llm/` are dashed because they exist but are incomplete |
 | Thick brown arrow | An HTTP request that crosses a boundary (client → our app, our app → internet) |
 | Thin grey arrow | A Python function call inside our app (no network) |
@@ -50,19 +51,25 @@ Arrows show **who calls whom**. Each answer travels back along the same arrow.
 |---|---|---|---|
 | Client (curl, Swagger UI) | Exists | Sends `POST /triage` with a JSON body | Send or ever see our provider API key |
 | Eval script `evals/run_eval.py` | Proposed | Sends 8 hand-labelled cases **through the API**, like a real client, and scores the answers (an end-to-end test) | Run inside the app or during real requests |
-| `main.py` routes | `/tasks`, `/auth`, `/protected` exist; `/triage` proposed | Receive the request, check the input, call `llm/`, turn the result into a status code and JSON | Talk to the provider directly or contain prompt text |
-| Input validation | Proposed | Reject bad input with HTTP 400 naming the field, **before** any model call | Let bad input reach the model (it costs quota) |
-| Triage service (`llm/`) | Proposed | Run one triage: stub mode, kill switch, build messages, call the SDK client, validate, log | Know about HTTP status codes or routes |
+| `main.py` routes | Exists. `/triage` does not call the AI yet | Receive the request, check the input, call `llm/`, turn the result into a status code and JSON | Talk to the provider directly or contain prompt text |
+| Input validation (`main.py`) | Exists | Reject bad input with HTTP 400 naming the field, **before** any model call | Let bad input reach the model (it costs quota) |
+| Triage service (`llm/`) | Proposed. Only stub mode exists, and for now it is in `main.py` | Run one triage: stub mode, kill switch, build messages, call the SDK client, validate, log | Know about HTTP status codes or routes |
 | OpenAI SDK client (`llm/`) | Proposed | Send the request to the provider with an explicit timeout and retry policy | Keep the SDK's default 10-minute timeout |
-| Output validation (`llm/`) | Proposed | Treat the model's text as untrusted: parse JSON, check it against the schema, repair once | Return raw model text to the caller |
+| Output validation (`llm/`) | Partly: the schema exists (`llm/schema.py`); parsing and repair are proposed | Treat the model's text as untrusted: parse JSON, check it against the schema, repair once | Return raw model text to the caller |
 | `prompts/triage-v1.md` | Proposed | The versioned instructions (system prompt) | Contain user data or code |
-| `.env` settings | Exists, with the base URL, API key and model; the stub and kill switches are proposed | Hold the base URL, API key, model and switches outside the code | Be committed to Git |
+| `.env` settings | Exists, with the base URL, API key, model and the stub switch; the kill switch is proposed | Hold the base URL, API key, model and switches outside the code | Be committed to Git |
 | Logs | Proposed | One usage line per model call; a quarantine line only when the model's answer is still invalid after the one permitted repair attempt | Be sent to the client |
 | OpenRouter | External service | Check our key and limits, route the request to a free model | (Not ours to control) |
 | AI model | External | Read the messages and write text back | (Not ours to control; treated as untrusted) |
 
-The internal file layout of `llm/` (which file holds what) is decided when it is built in
-Stages 0–1 and will be added here then.
+Files in `llm/` so far:
+
+| File | What it holds |
+|---|---|
+| `schema.py` | The output schema `TriageResult`: the only fields, values and limits allowed in an answer |
+| `hello.py` | A throwaway script that checks the connection to the provider. The API does not use it |
+
+More files will be added here as they are built.
 
 ## Boundaries
 
@@ -109,5 +116,6 @@ All ADRs: [decisions/README.md](decisions/README.md).
   affects the PDF's Stage 5 "stranger clones and runs it" checkpoint. Options will be
   investigated in Stage 5. Authentication will not be weakened to solve it. See
   [ADR 0001](decisions/0001-project-structure.md).
-- **The `Dockerfile` copies named files only** (`COPY main.py repository.py auth.py .`),
-  so `llm/` and `prompts/` must be added to it when they are created.
+- **The `Dockerfile` copies only what it names.** `llm/` was added in Stage 1; `prompts/` must be added when
+  it is created. In the same way, the container receives only the settings listed in `compose.yaml`: `LLM_STUB`
+  is there, and the provider settings must be added when the AI is connected.
