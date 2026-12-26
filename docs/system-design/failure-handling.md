@@ -1,7 +1,8 @@
 # Failure handling: `POST /triage`
 
-> **Status: PARTLY IMPLEMENTED (Stage 1).** Only the two **400** rows in the table below exist in code.
-> The AI is not connected yet, so a valid message gets a 503 unless stub mode is on.
+> **Status: PARTLY IMPLEMENTED (Stage 2).** The two **400** rows in the table below exist in code. When a call to the AI
+> fails, the client gets our own **503**, but there is **no retry yet** and a timeout also gives 503, not 504.
+> The AI's answer is not checked yet, so there is no repair and no 422.
 > The decisions on this page are approved ([ADR 0003](decisions/0003-input-validation.md) and
 > [ADR 0004](decisions/0004-retry-and-error-handling.md)),
 > but the rest of this behaviour does not exist in code yet. Details still to be decided are marked **OPEN**.

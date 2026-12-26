@@ -1,5 +1,5 @@
 %%{init: {"theme": "base", "themeVariables": {"fontFamily": "Arial, Helvetica, sans-serif", "fontSize": "15px", "lineColor": "#5E5E5E", "edgeLabelBackground": "#FFFFFF"}, "flowchart": {"curve": "basis", "nodeSpacing": 30, "rankSpacing": 50, "padding": 12}}}%%
-%% Architecture of POST /triage. Status: PARTLY IMPLEMENTED (route, input validation, output schema and stub mode exist; the AI is not connected; prompts/ and evals/ do not exist yet).
+%% Architecture of POST /triage. Status: PARTLY IMPLEMENTED (route, input validation, output schema, stub mode, prompt and the call to the AI exist; the answer is not checked yet; evals/ does not exist yet).
 %% Solid outline = exists today. Dashed outline = proposed: not built yet, or not finished (.env and llm/ exist but are incomplete).
 %% Thick brown arrow = HTTP request crossing a boundary. Thin arrow = Python function call. Dotted arrow = file, config or test traffic.
 %% The rendered picture is architecture.svg (Mermaid 11.17.2, htmlLabels off, cluster titles left-aligned after rendering).
@@ -49,6 +49,7 @@ flowchart TB
     classDef checkNew fill:#FCEBEB,stroke:#A32D2D,color:#501313,stroke-width:1.5px,stroke-dasharray:6 4
     classDef serviceNew fill:#E6F1FB,stroke:#185FA5,color:#042C53,stroke-width:1.5px,stroke-dasharray:6 4
     classDef sdkNew fill:#E8EAF6,stroke:#3949AB,color:#1A237E,stroke-width:1.5px,stroke-dasharray:6 4
+    classDef file fill:#FAEEDA,stroke:#854F0B,color:#412402,stroke-width:1.5px
     classDef fileNew fill:#FAEEDA,stroke:#854F0B,color:#412402,stroke-width:1.5px,stroke-dasharray:6 4
     classDef logNew fill:#EAF3DE,stroke:#3B6D11,color:#173404,stroke-width:1.5px,stroke-dasharray:6 4
     classDef provider fill:#FAECE7,stroke:#993C1D,color:#4A1B0C,stroke-width:1.5px
@@ -61,7 +62,8 @@ flowchart TB
     class outval checkNew
     class svc serviceNew
     class sdk sdkNew
-    class prompt,env fileNew
+    class prompt file
+    class env fileNew
     class logs logNew
     class router provider
     class model model

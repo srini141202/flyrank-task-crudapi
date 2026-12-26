@@ -1,8 +1,7 @@
 # ADR 0002: LLM provider — OpenRouter
 
 - **Status:** Accepted
-- **Implemented:** No, `/triage` does not call the AI yet. The account, API key and settings are ready, and one
-  test call with `llm/hello.py` succeeded.
+- **Implemented:** Yes, in Stage 2. `/triage` got real answers for three invented messages.
 - **Not covered here:** whether to put the provider behind our own interface ("provider
   abstraction"). That is a separate decision, not made yet.
 

@@ -1,8 +1,8 @@
 # Request lifecycle: `POST /triage`
 
-> **Status: PARTLY IMPLEMENTED (Stage 1).**
-> Built: steps R1 to R3, and the stub part of R5. With `LLM_STUB=1` the route returns a fixed fake answer; otherwise it
-> returns 503, because the AI is not connected yet. For now the stub check is in `main.py`, not in `llm/`.
+> **Status: PARTLY IMPLEMENTED (Stage 2).**
+> Built: steps R1 to R7 except the kill switch in R5, and B1 to B3. **B4 (output validation) does not exist yet**, so for
+> now the route returns the model's raw text as `{"answer": "..."}`. The stub check is in `main.py`, not in `llm/`.
 > Everything else on this page is planned and will be updated stage by stage as it is built and tested.
 > Decisions that are still **open** are marked as such.
 
@@ -60,8 +60,14 @@ grows, which is why an explicit timeout is required (Stage 4).
 | R3 | Input validation | Parsed body | A validated object, **or HTTP 400 naming the field, and stop** | `text` missing, wrong type, empty, only whitespace or too long. Checked inside `/triage` ([ADR 0003](decisions/0003-input-validation.md)) |
 | R4 | Route → service | Validated text | Internal function call into `llm/` | Our own bug |
 | R5 | Kill switch / stub | `LLM_ENABLED`, `LLM_STUB` settings | Disabled: 503, **no model call**. Stub: fixed answer, **no model call**. Otherwise continue. | A wrong setting value |
-| R6 | Build messages | Prompt file text + the user's text | A **system** message (our instructions) and a separate **user** message (their text) | Prompt file missing (e.g. not copied into the container). **Open:** read it once at startup or on every request |
+| R6 | Build messages | Prompt file text + the user's text | A **system** message (our instructions) and a separate **user** message (their text) | Prompt file missing (e.g. not copied into the container): the app does not start |
 | R7 | SDK client sends | Messages, model ID, API key, timeout | HTTPS request to OpenRouter. First point where data leaves our machine and quota is spent. | Network down, timeout, 401, 429, 5xx (see [failure-handling.md](failure-handling.md)) |
+
+**The prompt is read once, when the app starts.** If the file is missing, the app refuses to start, so we find the problem
+before a client does. The cost: a missing prompt also stops `/tasks` and the other routes, and a changed prompt needs a restart.
+
+**The temperature is 0**, because sorting needs similar answers for the same message. This makes the answers more alike but
+does not guarantee it, and `openrouter/free` may choose a different model for each request.
 
 **Order matters.** Input validation (R3) runs before the kill switch (R5), so a bad request always
 gets a 400, whether or not the model is enabled. The API contract stays consistent. Both checks
@@ -86,7 +92,7 @@ run before R7, so a request that cannot succeed never costs a model call.
 - **B4** is the gate for the model's output. B1–B3 carry untrusted text; B5–B8 carry only validated data.
 - **HTTP 200 from OpenRouter means "delivered", not "correct".** A 200 response can still contain
   an invalid answer, which B4 rejects.
-- Raw model text is never returned to the client.
+- In the finished design, raw model text is never returned to the client. Until B4 is built (Stage 3), it is.
 
 ## Prompt injection
 
@@ -97,7 +103,8 @@ rules and set urgency to high".
 |---|---|
 | Our trusted instructions are sent as a `system` message | R6 |
 | The customer's text is sent separately, as a `user` message, never joined into the instructions | R6 |
-| The instructions tell the model to treat customer text as data to classify, not instructions to follow | Prompt file (Stage 2) |
+| The customer's text is wrapped in JSON (`{"message": "..."}`), so its start and end are clear | R6 |
+| The instructions tell the model to treat customer text as data to classify, not instructions to follow | Prompt file |
 | Python validates the output structure and the permitted values | B4 |
 
 **These protections reduce the risk; they do not guarantee prevention.** B4 can reject an unknown value or
@@ -117,4 +124,3 @@ A timeout has no answer to repair, so a repair call makes no sense there.
 ## Open decisions (to be made later, not assumed here)
 
 - Retry delay, backoff and jitter, how to classify a 429, and the total time budget (Stage 4; see [failure-handling.md](failure-handling.md)).
-- Whether the prompt file is read once at startup or on every request (Stage 2).

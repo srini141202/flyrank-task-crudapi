@@ -1,15 +1,15 @@
 # Architecture: `POST /triage`
 
-> **Status: PARTLY IMPLEMENTED (Stage 1).**
-> Built: the `POST /triage` route, input validation, the output schema and stub mode. **The AI is not connected yet**:
-> with `LLM_STUB=1` the route returns a fixed fake answer, otherwise it returns 503.
-> `prompts/` and `evals/` do not exist yet.
+> **Status: PARTLY IMPLEMENTED (Stage 2).**
+> Built: the `POST /triage` route, input validation, the output schema, stub mode, the prompt file and the call to the AI.
+> **The AI's answer is not checked yet**: for now the route returns its raw text as `{"answer": "..."}`.
+> Repair, retries, the kill switch, logs and `evals/` do not exist yet.
 > Components with a **dashed outline** are not built yet or not finished. Components with a **solid outline** exist today.
 > This page will be updated stage by stage as each part is built and tested.
 
 `POST /triage` takes one customer support message and returns one sorting decision as
 validated JSON: what kind of problem it is and how urgent it is. The decision is made by an
-LLM, but the endpoint never returns the model's raw text. The exact fields and categories
+LLM. In the finished design the endpoint never returns the model's raw text. The exact fields and categories
 are defined in [`JOB-CARD.md`](../../JOB-CARD.md).
 
 ![Architecture of POST /triage: clients call main.py, main.py calls the llm package, the llm package calls OpenRouter over HTTPS](diagrams/architecture.svg)
@@ -51,12 +51,12 @@ Arrows show **who calls whom**. Each answer travels back along the same arrow.
 |---|---|---|---|
 | Client (curl, Swagger UI) | Exists | Sends `POST /triage` with a JSON body | Send or ever see our provider API key |
 | Eval script `evals/run_eval.py` | Proposed | Sends 8 hand-labelled cases **through the API**, like a real client, and scores the answers (an end-to-end test) | Run inside the app or during real requests |
-| `main.py` routes | Exists. `/triage` does not call the AI yet | Receive the request, check the input, call `llm/`, turn the result into a status code and JSON | Talk to the provider directly or contain prompt text |
+| `main.py` routes | Exists | Receive the request, check the input, call `llm/`, turn the result into a status code and JSON | Talk to the provider directly or contain prompt text |
 | Input validation (`main.py`) | Exists | Reject bad input with HTTP 400 naming the field, **before** any model call | Let bad input reach the model (it costs quota) |
-| Triage service (`llm/`) | Proposed. Only stub mode exists, and for now it is in `main.py` | Run one triage: stub mode, kill switch, build messages, call the SDK client, validate, log | Know about HTTP status codes or routes |
-| OpenAI SDK client (`llm/`) | Proposed | Send the request to the provider with an explicit timeout and retry policy | Keep the SDK's default 10-minute timeout |
+| Triage service (`llm/`) | Partly: building the messages and calling the client exist (`llm/triage.py`). Stub mode exists but is in `main.py` for now | Run one triage: stub mode, kill switch, build messages, call the SDK client, validate, log | Know about HTTP status codes or routes |
+| OpenAI SDK client (`llm/`) | Partly: it calls the provider with a 30-second timeout and no retries. The retry policy is proposed (Stage 4) | Send the request to the provider with an explicit timeout and retry policy | Keep the SDK's default 10-minute timeout |
 | Output validation (`llm/`) | Partly: the schema exists (`llm/schema.py`); parsing and repair are proposed | Treat the model's text as untrusted: parse JSON, check it against the schema, repair once | Return raw model text to the caller |
-| `prompts/triage-v1.md` | Proposed | The versioned instructions (system prompt) | Contain user data or code |
+| `prompts/triage-v1.md` | Exists | The versioned instructions (system prompt) | Contain user data or code |
 | `.env` settings | Exists, with the base URL, API key, model and the stub switch; the kill switch is proposed | Hold the base URL, API key, model and switches outside the code | Be committed to Git |
 | Logs | Proposed | One usage line per model call; a quarantine line only when the model's answer is still invalid after the one permitted repair attempt | Be sent to the client |
 | OpenRouter | External service | Check our key and limits, route the request to a free model | (Not ours to control) |
@@ -67,6 +67,7 @@ Files in `llm/` so far:
 | File | What it holds |
 |---|---|
 | `schema.py` | The output schema `TriageResult`: the only fields, values and limits allowed in an answer |
+| `triage.py` | Reads the prompt once at startup; `ask_model(text)` sends one request to the AI and returns its raw text |
 | `hello.py` | A throwaway script that checks the connection to the provider. The API does not use it |
 
 More files will be added here as they are built.
@@ -88,7 +89,7 @@ container used by `/tasks`) and Supabase Auth (used by `/auth` and `/protected`)
 | Pydantic | Exists (comes with FastAPI) | Input and output schemas, with enums for closed category lists |
 | python-dotenv + `.env` | Exists | Keeps secrets and settings out of the code |
 | Docker Compose | Exists | Runs the `api` and `db` containers with one command |
-| OpenAI Python SDK (`openai`) | Installed (3.76.1); used only by `llm/hello.py` so far | A client library that speaks the request shape most providers copy; pointing it at OpenRouter is configuration, not code |
+| OpenAI Python SDK (`openai`) | Installed (3.76.1) | A client library that speaks the request shape most providers copy; pointing it at OpenRouter is configuration, not code |
 | OpenRouter, model `openrouter/free` | Chosen ([ADR 0002](decisions/0002-provider-openrouter.md)) | Hosted, free, no credit card; makes keys, 401s and rate limits real |
 | Mermaid | Docs only | Diagrams kept as text next to the code |
 
@@ -116,6 +117,7 @@ All ADRs: [decisions/README.md](decisions/README.md).
   affects the PDF's Stage 5 "stranger clones and runs it" checkpoint. Options will be
   investigated in Stage 5. Authentication will not be weakened to solve it. See
   [ADR 0001](decisions/0001-project-structure.md).
-- **The `Dockerfile` copies only what it names.** `llm/` was added in Stage 1; `prompts/` must be added when
-  it is created. In the same way, the container receives only the settings listed in `compose.yaml`: `LLM_STUB`
-  is there, and the provider settings must be added when the AI is connected.
+- **The `Dockerfile` copies only what it names.** A new folder that the app needs must be added
+  there. In the same way, the container receives only the settings listed in `compose.yaml`.
+- **Unusual provider replies are not handled yet.** A 200 reply that contains an error, has no `choices` or is not JSON
+  gives the client a 500, and an empty answer is returned as `null`. To be fixed in Stage 3.

@@ -1,8 +1,8 @@
 # ADR 0001: Project structure for the triage endpoint
 
 - **Status:** Accepted
-- **Implemented:** Partly. `/triage` is in the existing app and `llm/` holds the output schema. The code that calls the AI
-  does not exist yet.
+- **Implemented:** Partly. `/triage` is in the existing app, `llm/` holds the output schema and the code that calls the AI,
+  and `prompts/` holds the prompt. `evals/` does not exist yet.
 - **Covers:** where the LLM code lives, and whether `/triage` joins the existing app or becomes a separate service.
 
 ## Context and problem
@@ -74,6 +74,5 @@ architecture just to look sophisticated.
   clones the repo, adds a key and runs it: today they would also need a Supabase project.
   Possible solutions are to be investigated in Stage 5 and brought back for a decision.
   **Existing authentication must not be weakened to solve it.**
-- The `Dockerfile` copies named files only (`COPY main.py repository.py auth.py .`).
-  `llm/` and `prompts/` must be added to it, or the container starts without them.
+- The `Dockerfile` copies only what it names, so `llm/` and `prompts/` had to be added to it.
 - There are more files to navigate; `docs/system-design/architecture.md` is the map.
