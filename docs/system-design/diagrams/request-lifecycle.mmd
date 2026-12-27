@@ -1,5 +1,5 @@
 %%{init: {"theme": "base", "themeVariables": {"fontFamily": "Arial, Helvetica, sans-serif", "fontSize": "15px", "actorBkg": "#FFFFFF", "actorBorder": "#5E5E5E", "actorTextColor": "#2C2C2C", "signalColor": "#444444", "signalTextColor": "#2C2C2C", "noteBkgColor": "#FAEEDA", "noteBorderColor": "#854F0B", "noteTextColor": "#412402", "activationBkgColor": "#E6F1FB", "activationBorderColor": "#185FA5", "sequenceNumberColor": "#FFFFFF"}, "sequence": {"mirrorActors": false, "width": 130, "actorMargin": 30, "noteMargin": 10, "messageMargin": 32, "boxMargin": 8}}}%%
-%% Request lifecycle of POST /triage, success path. Status: PARTLY IMPLEMENTED (everything except the kill switch and the usage log).
+%% Request lifecycle of POST /triage, success path. Status: IMPLEMENTED (Stage 4).
 %% Solid arrow = request or call. Dashed arrow = response or return value.
 %% Blue activation bar = that component is busy or waiting (synchronous).
 %% Failure paths are drawn separately in failure-handling.md.
@@ -30,7 +30,7 @@ sequenceDiagram
     M-->>-O: text + tokens
     O-->>-K: HTTP 200 OK, JSON
     K-->>-S: return res object<br/>(raw text: untrusted)
-    Note over S: Output check: parse JSON,<br/>check schema. Fail: repair<br/>once, then 422 + quarantine
-    Note over S: Log usage line: prompt<br/>version, model, tokens, ms
+    Note over S: Log usage line: prompt<br/>version, model, tokens,<br/>duration, result
+    Note over S: Output check. Fail: repair<br/>once, then 422
     S-->>-R: return validated result<br/>(trusted)
     R-->>-C: HTTP 200 OK<br/>job-card JSON

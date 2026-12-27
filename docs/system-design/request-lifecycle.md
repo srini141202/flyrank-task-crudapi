@@ -1,10 +1,7 @@
 # Request lifecycle: `POST /triage`
 
-> **Status: PARTLY IMPLEMENTED (Stage 3).**
-> Built: steps R1 to R7 except the kill switch in R5, and B1 to B8 except the usage log (B5). The stub check is in
-> `main.py`, not in `llm/`.
-> Everything else on this page is planned and will be updated stage by stage as it is built and tested.
-> Decisions that are still **open** are marked as such.
+> **Status: IMPLEMENTED (Stage 4).** All steps on this page exist. The kill switch and the stub check are in `main.py`,
+> so they run just before the service is called. The picture shows them one step later, inside the service.
 
 This page follows one successful request from the client to the model and back. Failure
 paths (timeouts, 401, 429, 5xx, the repair loop in detail, the kill switch) are covered in
@@ -38,7 +35,7 @@ keeps its HTTP connection open; the route waits for the service; the service wai
 client; the SDK client waits for OpenRouter. That is why the blue bars are nested.
 
 Almost all of the time is spent waiting for the provider. If the provider is slow, every bar
-grows, which is why an explicit timeout is required (Stage 4).
+grows, which is why our code stops one call after 30 seconds and the whole message after 60 seconds.
 
 ## Internal function calls vs external HTTP requests
 
@@ -59,9 +56,9 @@ grows, which is why an explicit timeout is required (Stage 4).
 | R2 | Web server + routing | Raw bytes | FastAPI matches the route; the body is parsed from JSON text into Python data (untrusted) | Malformed JSON: the existing general 400, no field named |
 | R3 | Input validation | Parsed body | A validated object, **or HTTP 400 naming the field, and stop** | `text` missing, wrong type, empty, only whitespace or too long. Checked inside `/triage` ([ADR 0003](decisions/0003-input-validation.md)) |
 | R4 | Route → service | Validated text | Internal function call into `llm/` | Our own bug |
-| R5 | Kill switch / stub | `LLM_ENABLED`, `LLM_STUB` settings | Disabled: 503, **no model call**. Stub: fixed answer, **no model call**. Otherwise continue. | A wrong setting value |
+| R5 | Kill switch / stub | `LLM_ENABLED`, `LLM_STUB` settings | Disabled: 503, **no model call**. Stub: fixed answer, **no model call**. Otherwise continue. | A wrong setting value: any value of `LLM_ENABLED` other than `true` counts as off |
 | R6 | Build messages | Prompt file text + the user's text | A **system** message (our instructions) and a separate **user** message (their text) | Prompt file missing (e.g. not copied into the container): the app does not start |
-| R7 | SDK client sends | Messages, model ID, API key, timeout | HTTPS request to OpenRouter. First point where data leaves our machine and quota is spent. | Network down, timeout, 401, 429, 5xx (see [failure-handling.md](failure-handling.md)) |
+| R7 | SDK client sends | Messages, model ID, API key | HTTPS request to OpenRouter. First point where data leaves our machine and quota is spent. | Network down, timeout, 401, 429, 5xx (see [failure-handling.md](failure-handling.md)) |
 
 **The prompt is read once, when the app starts.** If the file is missing, the app refuses to start, so we find the problem
 before a client does. The cost: a missing prompt also stops `/tasks` and the other routes, and a changed prompt needs a restart.
@@ -77,19 +74,18 @@ run before R7, so a request that cannot succeed never costs a model call.
 
 | # | Stage | Data in | Data out | What can fail |
 |---|---|---|---|---|
-| B1 | OpenRouter replies | — | HTTP 200 + JSON: `choices[0].message.content`, `usage`, `model` | 401, 429, 5xx, timeout: the SDK **raises an exception** and B2–B8 do not happen |
-| B2 | SDK → Python | JSON bytes | A `res` object (a return value) | — |
+| B1 | OpenRouter replies | — | HTTP 200 + JSON: `choices[0].message.content`, `usage`, `model` | 401, 429, 5xx, timeout: an exception is raised and B2–B7 do not happen, except the usage line, which is always written |
+| B2 | SDK → Python, log usage | JSON bytes | A `res` object (a return value), and one line in the usage log: prompt version, model, tokens, duration, repair yes/no, result | `usage` missing: logged as `null`, never invented |
 | B3 | Take out the text | `res.choices[0].message.content` | A string: the model's raw text, **untrusted** | Error inside a 200, damaged reply, empty or missing content: nothing to repair, so **503** |
 | B4 | Output validation | Raw text | Keep the text from the first `{` to the last `}` (this removes code fences and extra words) → Pydantic reads the JSON and checks it against the schema → **validated result** | Not JSON, wrong fields, value outside the closed lists: **one repair call**, then **quarantine + 422** if it fails again |
-| B5 | Log usage | Prompt version, model, tokens, duration, repaired yes/no | One structured log line | `usage` missing: logged as unavailable, never invented |
-| B6 | Service → route | Validated result | Internal return value | — |
-| B7 | Route builds the response | Validated result | HTTP 200 + JSON in the [job-card](../../JOB-CARD.md) shape | — |
-| B8 | Client receives | JSON | The triage answer | — |
+| B5 | Service → route | Validated result | Internal return value | — |
+| B6 | Route builds the response | Validated result | HTTP 200 + JSON in the [job-card](../../JOB-CARD.md) shape | — |
+| B7 | Client receives | JSON | The triage answer | — |
 
 ### Where trust changes
 
 - **R3** is the gate for the client's input. Before it the data is untrusted; after it, validated.
-- **B4** is the gate for the model's output. B1–B3 carry untrusted text; B5–B8 carry only validated data.
+- **B4** is the gate for the model's output. B1–B3 carry untrusted text; B5–B7 carry only validated data.
 - **HTTP 200 from OpenRouter means "delivered", not "correct".** A 200 response can still contain
   an invalid answer, which B4 rejects.
 - Raw model text is never returned to the client.
@@ -120,7 +116,3 @@ validation. The Stage 5 evaluation will include prompt-injection examples to mea
 | How many | Exactly one | At most one per AI operation ([ADR 0004](decisions/0004-retry-and-error-handling.md)) |
 
 A timeout has no answer to repair, so a repair call makes no sense there.
-
-## Open decisions (to be made later, not assumed here)
-
-- Retry delay, backoff and jitter, how to classify a 429, and the total time budget (Stage 4; see [failure-handling.md](failure-handling.md)).

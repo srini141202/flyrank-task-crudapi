@@ -1,6 +1,6 @@
 %%{init: {"theme": "base", "themeVariables": {"fontFamily": "Arial, Helvetica, sans-serif", "fontSize": "15px", "lineColor": "#5E5E5E", "edgeLabelBackground": "#FFFFFF"}, "flowchart": {"curve": "basis", "nodeSpacing": 30, "rankSpacing": 50, "padding": 12}}}%%
-%% Architecture of POST /triage. Status: PARTLY IMPLEMENTED (route, input validation, output schema, stub mode, prompt and the call to the AI, output validation and the quarantine log exist; retries, kill switch, usage log and evals/ do not exist yet).
-%% Solid outline = exists today. Dashed outline = proposed: not built yet, or not finished (.env and llm/ exist but are incomplete).
+%% Architecture of POST /triage. Status: PARTLY IMPLEMENTED (everything except evals/).
+%% Solid outline = exists today. Dashed outline = proposed: not built yet.
 %% Thick brown arrow = HTTP request crossing a boundary. Thin arrow = Python function call. Dotted arrow = file, config or test traffic.
 %% The rendered picture is architecture.svg (Mermaid 11.17.2, htmlLabels off, cluster titles left-aligned after rendering).
 flowchart TB
@@ -12,12 +12,12 @@ flowchart TB
     subgraph app["Our application: api container, Docker"]
         subgraph mainpy["main.py: HTTP routes"]
             existing("Existing routes<br/>/tasks, /auth: unchanged")
-            triage("POST /triage<br/>new route")
+            triage("POST /triage<br/>switch, stub")
             inval{{"Input validation<br/>400 names the field"}}
         end
         subgraph llmpkg["llm/ package"]
-            svc("Triage service<br/>stub, kill switch, logging")
-            sdk("OpenAI SDK client<br/>timeout + retry policy")
+            svc("Triage service<br/>retry, repair, logging")
+            sdk("OpenAI SDK client<br/>one call, 30 s limit")
             outval{{"Output validation<br/>parse, schema, repair once"}}
         end
         env[/".env settings<br/>LLM_* variables"/]
@@ -46,11 +46,10 @@ flowchart TB
     classDef clientNew fill:#EFEFEF,stroke:#5E5E5E,color:#2C2C2C,stroke-width:1.5px,stroke-dasharray:6 4
     classDef route fill:#E1F5EE,stroke:#0F6E56,color:#04342C,stroke-width:1.5px
     classDef check fill:#FCEBEB,stroke:#A32D2D,color:#501313,stroke-width:1.5px
-    classDef serviceNew fill:#E6F1FB,stroke:#185FA5,color:#042C53,stroke-width:1.5px,stroke-dasharray:6 4
-    classDef sdkNew fill:#E8EAF6,stroke:#3949AB,color:#1A237E,stroke-width:1.5px,stroke-dasharray:6 4
+    classDef service fill:#E6F1FB,stroke:#185FA5,color:#042C53,stroke-width:1.5px
+    classDef sdk fill:#E8EAF6,stroke:#3949AB,color:#1A237E,stroke-width:1.5px
     classDef file fill:#FAEEDA,stroke:#854F0B,color:#412402,stroke-width:1.5px
-    classDef fileNew fill:#FAEEDA,stroke:#854F0B,color:#412402,stroke-width:1.5px,stroke-dasharray:6 4
-    classDef logNew fill:#EAF3DE,stroke:#3B6D11,color:#173404,stroke-width:1.5px,stroke-dasharray:6 4
+    classDef log fill:#EAF3DE,stroke:#3B6D11,color:#173404,stroke-width:1.5px
     classDef provider fill:#FAECE7,stroke:#993C1D,color:#4A1B0C,stroke-width:1.5px
     classDef model fill:#EEEDFE,stroke:#534AB7,color:#26215C,stroke-width:1.5px
 
@@ -58,18 +57,17 @@ flowchart TB
     class evals clientNew
     class existing,triage route
     class inval,outval check
-    class svc serviceNew
-    class sdk sdkNew
-    class prompt file
-    class env fileNew
-    class logs logNew
+    class svc service
+    class sdk sdk
+    class prompt,env file
+    class logs log
     class router provider
     class model model
 
     style clients fill:#FFFFFF,stroke:#878787,color:#2C2C2C
     style app fill:#F3FAF7,stroke:#0F6E56,color:#04342C
     style mainpy fill:#FFFFFF,stroke:#0F6E56,color:#04342C
-    style llmpkg fill:#F5F9FE,stroke:#185FA5,color:#042C53,stroke-dasharray:6 4
+    style llmpkg fill:#F5F9FE,stroke:#185FA5,color:#042C53
     style ai fill:#FFF8F5,stroke:#993C1D,color:#4A1B0C
 
     linkStyle 0,9,10 stroke:#993C1D,stroke-width:3px

@@ -1,6 +1,6 @@
-%% Failure handling of POST /triage. Status: PARTLY IMPLEMENTED (input check, repair, quarantine and 503 for a failed call; no retry, 504 or kill switch yet).
+%% Failure handling of POST /triage. Status: IMPLEMENTED (Stage 4).
 %% Hexagon = decision. Rounded box = HTTP response the client receives.
-%% Orange thick arrow = another AI call (retry or repair). Dashed outline = detail still OPEN.
+%% Orange thick arrow = another AI call (retry or repair).
 %% "This call" = one AI operation: the first call and the repair call each allow one retry.
 %% The rendered picture is failure-handling.svg (Mermaid 11.17.2, htmlLabels off, fontSize 19px,
 %% nodeSpacing 22, rankSpacing 40, subGraphTitleMargin 4/14; group titles repositioned after rendering).
@@ -15,9 +15,9 @@ flowchart TB
     subgraph provider["Calling OpenRouter"]
         SEND["Send request<br/>with a time limit"]:::aicall
         ANS{{"What<br/>came back?"}}:::check
-        KIND{{"Daily quota<br/>used up?<br/>(how: OPEN)"}}:::undecided
+        KIND{{"Asks for a<br/>wait over<br/>5 seconds?"}}:::check
         RET{{"This call already<br/>retried once?"}}:::check
-        WAIT["Wait, then retry<br/>(delay: OPEN)"]:::undecided
+        WAIT["Wait, then retry<br/>(1 to 5 seconds)"]:::aicall
     end
 
     subgraph output["Checking the AI answer"]
@@ -59,7 +59,6 @@ flowchart TB
     classDef start fill:#EFEFEF,stroke:#5E5E5E,color:#2C2C2C,stroke-width:1.5px
     classDef check fill:#E6F1FB,stroke:#185FA5,color:#042C53,stroke-width:1.5px
     classDef aicall fill:#EEEDFE,stroke:#534AB7,color:#26215C,stroke-width:1.5px
-    classDef undecided fill:#FFFFFF,stroke:#854F0B,color:#412402,stroke-width:2px,stroke-dasharray:5 4
     classDef log fill:#FAEEDA,stroke:#854F0B,color:#412402,stroke-width:1.5px
     classDef ok fill:#D9F2E3,stroke:#1E7B45,color:#0B3D20,stroke-width:2px
     classDef client fill:#FFF0C9,stroke:#8A6500,color:#3F2E00,stroke-width:2px

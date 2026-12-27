@@ -1,10 +1,8 @@
 # ADR 0004: Retry and error handling for provider calls
 
 - **Status:** Accepted
-- **Implemented:** Partly. Repair, quarantine and the 422 were built in Stage 3. Timeout, retry and the kill switch are
-  planned for Stage 4.
-- **Not covered here:** the details listed under "Still open", and input validation
-  ([ADR 0003](0003-input-validation.md)).
+- **Implemented:** Yes. Repair, quarantine and the 422 in Stage 3; time limits, retry and the kill switch in Stage 4.
+- **Not covered here:** input validation ([ADR 0003](0003-input-validation.md)).
 
 ## Context and problem
 
@@ -17,11 +15,11 @@ Constraints: the endpoint is synchronous, so the client waits during every retry
 
 ## Decision
 
-1. **Retry only transient failures:** timeouts, connection failures, 5xx and temporary (per-minute)
-   429s. Everything else is not retried, including 400, 401, 403 and unexpected codes.
+1. **Retry only transient failures:** timeouts, connection failures, 408, 5xx and 429s with a short wait.
+   Everything else is not retried, including 400, 401, 403 and unexpected codes.
 2. **At most one retry per AI operation.** The first call and the repair call are separate operations.
 3. **Never expose OpenRouter's status codes or messages to the client.** Return our own response:
-   504 for a timeout, 503 for other provider failures. The cause goes to our logs, without the API key.
+   504 when our own time limit runs out, 503 for other provider failures. The cause goes to our logs, without the API key.
 4. **Invalid AI answer:** one repair attempt. If it still fails validation, write to the quarantine log
    and return 422.
 5. **LLM disabled** (`LLM_ENABLED=false`): return 503 without calling the model.
@@ -62,23 +60,25 @@ Constraints: the endpoint is synchronous, so the client waits during every retry
 
 - If OpenRouter is down for several minutes, one retry is not enough and requests fail.
 - One request can make up to 4 calls (first call, its retry, repair, its retry), which uses quota
-  and time. A total time budget is needed.
+  and time. The total limit of 60 seconds stops it.
 - The SDK has its own default, separate from this policy: `openai` 3.76.1 retries twice, so one call can become
-  3 requests. It must be set explicitly, or its retries would add to ours. See
+  3 requests. It is set to 0 (`max_retries=0`), or its retries would add to ours. See
   [failure-handling.md](../failure-handling.md#the-sdks-default-is-not-our-policy).
 - `Retry-After` is respected when present: it can delay or cancel the one retry, never add another. It is
-  the provider's instruction, not a guarantee of success. Whether OpenRouter's free tier sends it is **not verified**.
+  the provider's instruction, not a guarantee of success. OpenRouter's documentation says that
+  free-model limits do not send it; they send `X-RateLimit-Reset`, which we also read.
 - 422 blames the client for something that is not its fault. It is used because the assignment requires it.
 - **Kill switch wording:** the assignment's Stage 4 text allows "a safe, deterministic fallback (or a clean
-  503)", but its final checklist mentions only the fallback. We chose 503 and will explain it in the README.
+  503)", but its final checklist mentions only the fallback. We chose 503; the README describes it.
 - The quarantine log stores the user's message, as the assignment requires. Acceptable only because all data
-  is invented; the file must be git-ignored.
+  is invented; the file is git-ignored.
 - Retrying connection failures is our addition; the assignment lists only timeouts, 429 and 5xx.
 
-## Still open
+## Decided in Stage 4
 
-- Retry delay, exponential backoff and jitter
-- How to tell a temporary 429 from a used-up daily quota
-- Timeout per call and total request time budget, including the repair call
-
-These will be decided in Stage 4 and added here or in a new ADR.
+| Question | Decision | Why |
+|---|---|---|
+| How long before the retry? | 1 to 2 seconds (random), or what the provider asks for, up to 5 seconds | The client is waiting; the random part spreads out retries |
+| Temporary 429 or used-up daily quota? | Not told apart. We only look at the wait: longer than 5 seconds means no retry | OpenRouter documents no separate message; the worst case is one wasted retry |
+| Time limit for one call | 30 seconds in total | Longer than every normal answer seen so far (the slowest took 18 seconds) |
+| Time limit for one message | 60 seconds in total, including the repair | Leaves room for a retry or a repair; nobody waits about 2 minutes |
