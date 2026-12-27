@@ -1,8 +1,8 @@
 # Job card: `POST /triage`
 
-> **Status:** Partly implemented. The endpoint works with the AI. Every answer is checked against this
+> **Status:** Implemented. The endpoint works with the AI. Every answer is checked against this
 > contract and repaired once if it is invalid. Time limits, one retry, a usage log and an off switch
-> are built. The evaluation cases do not exist yet.
+> are built. The 8 evaluation cases are in [`evals/cases.json`](evals/cases.json); the score is in the [README](README.md#evaluation).
 
 ## 1. What it does
 
@@ -94,4 +94,4 @@ How the design reduces the risk:
 
 **These protections reduce the risk; they do not guarantee prevention.** An answer can have a valid
 structure and still be wrong: in the example above, `high` is a permitted value, so a tricked answer would
-pass the Python check. The Stage 5 evaluation will therefore include prompt-injection examples.
+pass the Python check. The evaluation therefore includes a prompt-injection example.
