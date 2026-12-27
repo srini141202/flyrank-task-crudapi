@@ -9,7 +9,7 @@ import auth
 from supabase_auth.errors import AuthApiError, AuthWeakPasswordError
 from openai import OpenAIError
 from llm.schema import TriageResult
-from llm.triage import ask_model
+from llm.triage import BadAnswer, NoAnswer, triage_message
 
 app = FastAPI()
 
@@ -158,8 +158,9 @@ def triage(body: Any = Body()):
     if os.getenv("LLM_STUB") == "1":
         return STUB_RESULT
     try:
-        answer = ask_model(data.text)
-    except OpenAIError as exc:
+        return triage_message(data.text)
+    except (OpenAIError, NoAnswer) as exc:
         print(f"AI call failed: {type(exc).__name__}")
         return JSONResponse(status_code=503, content={"error": "Triage is not available"})
-    return {"answer": answer}   # temporary: the raw AI text, not checked yet
+    except BadAnswer:
+        return JSONResponse(status_code=422, content={"error": "The AI did not give a usable answer. Please try again."})

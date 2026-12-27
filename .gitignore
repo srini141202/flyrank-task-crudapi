@@ -9,3 +9,4 @@ tasks.db
 .env
 W3 - Containerize your stack.pdf
 tasks.sqbpro
+logs/

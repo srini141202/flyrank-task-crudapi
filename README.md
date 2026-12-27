@@ -47,7 +47,7 @@ Code layout:
 - `auth.py`: the Supabase client and the reusable guard that protected routes depend on.
 - `repository.py`: all the database code (the repository pattern). Every query uses `%s` placeholders (parameterized queries), so user input is never treated as SQL.
 - `llm/schema.py`: the output form. It lists the only values and limits allowed in a triage answer.
-- `llm/triage.py`: reads the prompt when the app starts, sends the customer's message to the AI and returns its reply.
+- `llm/triage.py`: reads the prompt when the app starts, sends the customer's message to the AI, checks the answer and asks for one repair if it is invalid.
 - `prompts/triage-v1.md`: the instructions we give the AI (version 1).
 - `Dockerfile`: builds the app image (`python:3.13-slim`, installs `requirements.txt` first so code changes reuse the cached dependency layer).
 
@@ -87,7 +87,7 @@ If `DATABASE_URL`, `SUPABASE_URL` or `SUPABASE_KEY` is missing, the app refuses 
 | POST | `/tasks` | Create a task | No | 201 | 400 |
 | PUT | `/tasks/{task_id}` | Update a task's title and/or done | No | 200 | 400, 404 |
 | DELETE | `/tasks/{task_id}` | Delete a task | No | 204 | 404 |
-| POST | `/triage` | Sort a customer support message | No | 200 | 400, 503 |
+| POST | `/triage` | Sort a customer support message | No | 200 | 400, 422, 503 |
 
 The task routes are public: the assignment did not ask for them to be protected.
 
@@ -198,11 +198,26 @@ Returns 400, naming the field:
 2. In `.env`, set `LLM_STUB=0`.
 3. Run `docker compose up --build` again and send the valid message above.
 
-**The AI's answer is not checked yet.** For now the reply is the AI's raw text, for example `{"answer": "..."}`. If the AI cannot be reached, the reply is 503 `{"error": "Triage is not available"}`.
+The reply has the same four fields as in stub mode.
+
+### How the AI's answer is checked
+
+The AI's raw text is never returned. Every answer must be JSON that matches the output form in `llm/schema.py`.
+
+| What the AI sends | What happens | Reply |
+|---|---|---|
+| A valid answer | It is returned | 200 |
+| An invalid answer | One repair: the AI gets its answer back with the exact error | 200 if the new answer is valid |
+| An invalid answer again | It is saved in the quarantine log | 422 `{"error": "The AI did not give a usable answer. Please try again."}` |
+| No answer, or the call fails | No repair, because there is nothing to correct | 503 `{"error": "Triage is not available"}` |
+
+**The quarantine log** is `logs/quarantine.jsonl`, with one JSON object per line: the time, the prompt version, the customer's message, the AI's last answer and the error. It contains what customers wrote, so Git ignores the `logs/` folder. That is enough for invented messages; real customer data would need more protection, such as removing personal details and deleting old lines.
+
+**Known limit:** a slow AI can keep the client waiting longer than 30 seconds per call. One test with a repair took 95 seconds.
 
 ### First real answers
 
-Three invented messages, sent once each with prompt `triage-v1`, temperature 0 and `LLM_MODEL=openrouter/free` (2026-12-26):
+Three invented messages, sent once each before the check above was added, with prompt `triage-v1`, temperature 0 and `LLM_MODEL=openrouter/free` (2026-12-26):
 
 | Message | Category | Urgency | Confidence | Model that answered |
 |---|---|---|---|---|
