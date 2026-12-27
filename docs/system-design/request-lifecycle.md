@@ -1,8 +1,8 @@
 # Request lifecycle: `POST /triage`
 
-> **Status: PARTLY IMPLEMENTED (Stage 2).**
-> Built: steps R1 to R7 except the kill switch in R5, and B1 to B3. **B4 (output validation) does not exist yet**, so for
-> now the route returns the model's raw text as `{"answer": "..."}`. The stub check is in `main.py`, not in `llm/`.
+> **Status: PARTLY IMPLEMENTED (Stage 3).**
+> Built: steps R1 to R7 except the kill switch in R5, and B1 to B8 except the usage log (B5). The stub check is in
+> `main.py`, not in `llm/`.
 > Everything else on this page is planned and will be updated stage by stage as it is built and tested.
 > Decisions that are still **open** are marked as such.
 
@@ -79,8 +79,8 @@ run before R7, so a request that cannot succeed never costs a model call.
 |---|---|---|---|---|
 | B1 | OpenRouter replies | — | HTTP 200 + JSON: `choices[0].message.content`, `usage`, `model` | 401, 429, 5xx, timeout: the SDK **raises an exception** and B2–B8 do not happen |
 | B2 | SDK → Python | JSON bytes | A `res` object (a return value) | — |
-| B3 | Take out the text | `res.choices[0].message.content` | A string: the model's raw text, **untrusted** | Empty or missing content |
-| B4 | Output validation | Raw text | Parse (strip code fences, `json.loads`) → dict → Pydantic schema → **validated result** | Not JSON, wrong fields, value outside the closed lists: **one repair call**, then **quarantine + 422** if it fails again |
+| B3 | Take out the text | `res.choices[0].message.content` | A string: the model's raw text, **untrusted** | Error inside a 200, damaged reply, empty or missing content: nothing to repair, so **503** |
+| B4 | Output validation | Raw text | Keep the text from the first `{` to the last `}` (this removes code fences and extra words) → Pydantic reads the JSON and checks it against the schema → **validated result** | Not JSON, wrong fields, value outside the closed lists: **one repair call**, then **quarantine + 422** if it fails again |
 | B5 | Log usage | Prompt version, model, tokens, duration, repaired yes/no | One structured log line | `usage` missing: logged as unavailable, never invented |
 | B6 | Service → route | Validated result | Internal return value | — |
 | B7 | Route builds the response | Validated result | HTTP 200 + JSON in the [job-card](../../JOB-CARD.md) shape | — |
@@ -92,7 +92,7 @@ run before R7, so a request that cannot succeed never costs a model call.
 - **B4** is the gate for the model's output. B1–B3 carry untrusted text; B5–B8 carry only validated data.
 - **HTTP 200 from OpenRouter means "delivered", not "correct".** A 200 response can still contain
   an invalid answer, which B4 rejects.
-- In the finished design, raw model text is never returned to the client. Until B4 is built (Stage 3), it is.
+- Raw model text is never returned to the client.
 
 ## Prompt injection
 

@@ -1,4 +1,4 @@
-%% Failure handling of POST /triage. Status: PARTLY IMPLEMENTED (the input check with its 400, and 503 for a failed call; no retry, repair or kill switch yet).
+%% Failure handling of POST /triage. Status: PARTLY IMPLEMENTED (input check, repair, quarantine and 503 for a failed call; no retry, 504 or kill switch yet).
 %% Hexagon = decision. Rounded box = HTTP response the client receives.
 %% Orange thick arrow = another AI call (retry or repair). Dashed outline = detail still OPEN.
 %% "This call" = one AI operation: the first call and the repair call each allow one retry.

@@ -1,8 +1,8 @@
 # Failure handling: `POST /triage`
 
-> **Status: PARTLY IMPLEMENTED (Stage 2).** The two **400** rows in the table below exist in code. When a call to the AI
-> fails, the client gets our own **503**, but there is **no retry yet** and a timeout also gives 503, not 504.
-> The AI's answer is not checked yet, so there is no repair and no 422.
+> **Status: PARTLY IMPLEMENTED (Stage 3).** The two **400** rows, the repair, the **422** and the quarantine log exist in
+> code. When a call to the AI fails, the client gets our own **503**, but there is **no retry yet**, a timeout also gives
+> 503 instead of 504, and `LLM_ENABLED` does not exist yet.
 > The decisions on this page are approved ([ADR 0003](decisions/0003-input-validation.md) and
 > [ADR 0004](decisions/0004-retry-and-error-handling.md)),
 > but the rest of this behaviour does not exist in code yet. Details still to be decided are marked **OPEN**.
@@ -41,6 +41,7 @@ The SVG was rendered from it with Mermaid 11.17.2.
 | OpenRouter 429, temporary rate limit (per minute) | Yes | At most once | **503** |
 | OpenRouter 429, daily quota used up | Yes | No | **503** |
 | OpenRouter 400, 401 or 403 | Yes | No | **503** |
+| Reply arrives with no answer inside (an error inside a 200, damaged or empty) | Yes | No, and no repair: there is nothing to correct | **503** |
 | AI answer fails validation | Yes | No: **repair** once | **422** if the repaired answer also fails |
 
 If the retry fails in a different way from the first try, the response follows the **last** failure.
@@ -139,7 +140,8 @@ The real cause goes to our logs, because we are the ones who have to fix it.
 - **Quarantine log** (`logs/quarantine.jsonl`, only when the repaired answer also fails): the assignment
   requires the raw model output **with the input**, the validation error and the prompt version. This
   is the one place where input is stored. It is acceptable for this project because only invented test
-  data is used. The file must be git-ignored before it is first written (Stage 3).
+  data is used. The `logs/` folder is git-ignored. In Docker it is a
+  volume, so the log survives when the container is replaced.
   Real customer data would need redaction and a deletion policy first.
 
 ## Repair and retry together

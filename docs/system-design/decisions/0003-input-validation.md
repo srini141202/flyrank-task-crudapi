@@ -70,7 +70,7 @@ returns **422**, which is a different check: see [ADR 0004](0004-retry-and-error
 
 The check stays inside `/triage`, with all its code together, and nothing changes for A1–A5.
 
-It also uses the same pattern (`model_validate` and `ValidationError`) that is planned for checking the
+It also uses the same pattern (`model_validate` and `ValidationError`) that is used for checking the
 AI's answer in Stage 3, so there is one idea to learn and maintain.
 
 ## Consequences and limitations

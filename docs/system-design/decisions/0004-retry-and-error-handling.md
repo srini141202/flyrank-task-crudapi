@@ -1,7 +1,8 @@
 # ADR 0004: Retry and error handling for provider calls
 
 - **Status:** Accepted
-- **Implemented:** No. Planned for Stage 3 (repair, quarantine) and Stage 4 (timeout, retry, kill switch).
+- **Implemented:** Partly. Repair, quarantine and the 422 were built in Stage 3. Timeout, retry and the kill switch are
+  planned for Stage 4.
 - **Not covered here:** the details listed under "Still open", and input validation
   ([ADR 0003](0003-input-validation.md)).
 
