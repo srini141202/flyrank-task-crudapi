@@ -105,7 +105,8 @@ rules and set urgency to high".
 
 **These protections reduce the risk; they do not guarantee prevention.** B4 can reject an unknown value or
 an extra field, but it cannot tell whether a permitted value is the right one: a tricked `high` passes
-validation. The Stage 5 evaluation will include prompt-injection examples to measure how the endpoint behaves.
+validation. The evaluation has one prompt-injection case. The trick did not work in our run, but one
+case does not prove that it never will.
 
 ## Repair vs retry
 

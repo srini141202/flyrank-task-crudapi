@@ -1,6 +1,5 @@
 %%{init: {"theme": "base", "themeVariables": {"fontFamily": "Arial, Helvetica, sans-serif", "fontSize": "15px", "lineColor": "#5E5E5E", "edgeLabelBackground": "#FFFFFF"}, "flowchart": {"curve": "basis", "nodeSpacing": 30, "rankSpacing": 50, "padding": 12}}}%%
-%% Architecture of POST /triage. Status: PARTLY IMPLEMENTED (everything except evals/).
-%% Solid outline = exists today. Dashed outline = proposed: not built yet.
+%% Architecture of POST /triage. Status: IMPLEMENTED (Stage 5).
 %% Thick brown arrow = HTTP request crossing a boundary. Thin arrow = Python function call. Dotted arrow = file, config or test traffic.
 %% The rendered picture is architecture.svg (Mermaid 11.17.2, htmlLabels off, cluster titles left-aligned after rendering).
 flowchart TB
@@ -43,7 +42,6 @@ flowchart TB
     router ==> model
 
     classDef client fill:#EFEFEF,stroke:#5E5E5E,color:#2C2C2C,stroke-width:1.5px
-    classDef clientNew fill:#EFEFEF,stroke:#5E5E5E,color:#2C2C2C,stroke-width:1.5px,stroke-dasharray:6 4
     classDef route fill:#E1F5EE,stroke:#0F6E56,color:#04342C,stroke-width:1.5px
     classDef check fill:#FCEBEB,stroke:#A32D2D,color:#501313,stroke-width:1.5px
     classDef service fill:#E6F1FB,stroke:#185FA5,color:#042C53,stroke-width:1.5px
@@ -53,8 +51,7 @@ flowchart TB
     classDef provider fill:#FAECE7,stroke:#993C1D,color:#4A1B0C,stroke-width:1.5px
     classDef model fill:#EEEDFE,stroke:#534AB7,color:#26215C,stroke-width:1.5px
 
-    class curl client
-    class evals clientNew
+    class curl,evals client
     class existing,triage route
     class inval,outval check
     class svc service

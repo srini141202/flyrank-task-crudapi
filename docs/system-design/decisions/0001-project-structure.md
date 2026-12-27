@@ -1,8 +1,8 @@
 # ADR 0001: Project structure for the triage endpoint
 
 - **Status:** Accepted
-- **Implemented:** Partly. `/triage` is in the existing app, `llm/` holds the output schema and the code that calls the AI,
-  and `prompts/` holds the prompt. `evals/` does not exist yet.
+- **Implemented:** Yes. `/triage` is in the existing app; the code is in `llm/`, the prompt in `prompts/` and the evaluation in
+  `evals/`.
 - **Covers:** where the LLM code lives, and whether `/triage` joins the existing app or becomes a separate service.
 
 ## Context and problem
@@ -64,15 +64,13 @@ architecture just to look sophisticated.
 
 ## Consequences and limitations
 
-- **Startup dependency (accepted for now; revisit in Stage 5).** When the app starts,
-  `main.py` imports `repository` and `auth` and calls `repository.init_db()`. `auth.py`
-  raises an error if the Supabase settings are missing. Startup happens before any route
-  exists, so if either check fails, no route answers, including `/triage`, which uses
-  neither Postgres nor Supabase. This is from reading the code. It has not been tested
-  in this assignment yet; an earlier assignment's notes record that empty Supabase settings
-  are rejected at startup. It also affects the PDF's Stage 5 checkpoint, where a stranger
-  clones the repo, adds a key and runs it: today they would also need a Supabase project.
-  Possible solutions are to be investigated in Stage 5 and brought back for a decision.
-  **Existing authentication must not be weakened to solve it.**
+- **Startup dependency.** When the app starts, `main.py` imports `repository` and `auth` and calls
+  `repository.init_db()`. If Postgres is not reachable or the Supabase settings are not usable, no route
+  answers, including `/triage`, which uses neither.
+  **Tested in Stage 5:** a clean copy with the old example value `SUPABASE_URL=change_me` crashed at startup.
+  **Solved** by giving the example settings a valid shape (`https://your-project-id.supabase.co`). A clean copy
+  now starts with one command and `/triage` answers. `auth.py` did not change, and protected routes still
+  return 401 without a token. With the example settings, signup, login and a fake token give a 500, because
+  there is no real Supabase project behind them.
 - The `Dockerfile` copies only what it names, so `llm/` and `prompts/` had to be added to it.
 - There are more files to navigate; `docs/system-design/architecture.md` is the map.

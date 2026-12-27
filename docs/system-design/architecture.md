@@ -1,9 +1,6 @@
 # Architecture: `POST /triage`
 
-> **Status: PARTLY IMPLEMENTED (Stage 4).**
-> Built: everything on this page except the evaluation (`evals/`), which does not exist yet.
-> Components with a **dashed outline** are not built yet. Components with a **solid outline** exist today.
-> This page will be updated stage by stage as each part is built and tested.
+> **Status: IMPLEMENTED (Stage 5).** Everything on this page is built and tested.
 
 `POST /triage` takes one customer support message and returns one sorting decision as
 validated JSON: what kind of problem it is and how urgent it is. The decision is made by an
@@ -23,7 +20,6 @@ What happens when something fails: [failure-handling.md](failure-handling.md).
 | Visual | Meaning |
 |---|---|
 | Solid outline | Exists today (built and tested) |
-| Dashed outline | Proposed: not built yet. Today only `evals/` |
 | Thick brown arrow | An HTTP request that crosses a boundary (client → our app, our app → internet) |
 | Thin grey arrow | A Python function call inside our app (no network) |
 | Dotted arrow | Reading a file or setting, writing a log, or test traffic |
@@ -48,7 +44,7 @@ Arrows show **who calls whom**. Each answer travels back along the same arrow.
 | Component | Status | Its one job | Must not |
 |---|---|---|---|
 | Client (curl, Swagger UI) | Exists | Sends `POST /triage` with a JSON body | Send or ever see our provider API key |
-| Eval script `evals/run_eval.py` | Proposed | Sends 8 hand-labelled cases **through the API**, like a real client, and scores the answers (an end-to-end test) | Run inside the app or during real requests |
+| Eval script `evals/run_eval.py` | Exists | Sends 8 hand-labelled cases **through the API**, like a real client, and scores the answers (an end-to-end test) | Run inside the app or during real requests |
 | `main.py` routes | Exists | Receive the request, check the input, the kill switch and stub mode, call `llm/`, turn the result into a status code and JSON | Talk to the provider directly or contain prompt text |
 | Input validation (`main.py`) | Exists | Reject bad input with HTTP 400 naming the field, **before** any model call | Let bad input reach the model (it costs quota) |
 | Triage service (`llm/`) | Exists (`llm/triage.py`) | Run one triage: build messages, call the SDK client, retry once if it can help, validate, repair once, log, and keep to the 60-second total limit | Know about HTTP status codes or routes |
@@ -67,8 +63,6 @@ Files in `llm/` so far:
 | `schema.py` | The output schema `TriageResult`: the only fields, values and limits allowed in an answer |
 | `triage.py` | Reads the prompt once at startup. `triage_message(text)` asks the AI, checks the answer, repairs it once if needed, and quarantines it if it is still invalid. Also holds the time limits, the retry and the usage log |
 | `hello.py` | A throwaway script that checks the connection to the provider. The API does not use it |
-
-More files will be added here as they are built.
 
 ## Boundaries
 
@@ -107,14 +101,11 @@ All ADRs: [decisions/README.md](decisions/README.md).
 - **Prompt injection is reduced, not prevented.** Customer text is sent as a separate `user` message and the
   output is validated, but a tricked answer that uses permitted values still passes. See
   [request-lifecycle.md](request-lifecycle.md#prompt-injection).
-- **Startup dependency (accepted for now, revisit in Stage 5).** `main.py` imports
-  `repository` and `auth` and calls `repository.init_db()` when the app starts, and
-  `auth.py` refuses to start without Supabase settings. So `/triage` cannot run unless
-  Postgres is reachable and Supabase is configured, even though it uses neither. This
-  comes from reading the code; it has not been tested in this assignment yet. It also
-  affects the PDF's Stage 5 "stranger clones and runs it" checkpoint. Options will be
-  investigated in Stage 5. Authentication will not be weakened to solve it. See
-  [ADR 0001](decisions/0001-project-structure.md).
+- **Startup dependency.** The whole app needs Postgres and Supabase settings to start, even if a client only uses
+  `/triage`. The example settings have a valid shape, so a clean copy starts without a Supabase account; signup and login
+  do not work with them. See [ADR 0001](decisions/0001-project-structure.md).
+- **The evaluation is small.** It has 8 cases, and `openrouter/free` can pick a different model for each one, so the score can
+  change between runs. The current score is in the [README](../../README.md#evaluation).
 - **The `Dockerfile` copies only what it names.** A new folder that the app needs must be added
   there. In the same way, the container receives only the settings listed in `compose.yaml`.
 - **A slow provider can make a client wait up to 60 seconds.** That is our total limit for one message.
