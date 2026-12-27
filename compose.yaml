@@ -23,6 +23,7 @@ services:
       LLM_API_KEY: ${LLM_API_KEY}
       LLM_MODEL: ${LLM_MODEL}
       LLM_STUB: ${LLM_STUB:-0}
+      LLM_ENABLED: ${LLM_ENABLED:-true}
     volumes:
       - ./logs:/app/logs
     depends_on:

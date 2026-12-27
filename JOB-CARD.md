@@ -1,8 +1,8 @@
 # Job card: `POST /triage`
 
 > **Status:** Partly implemented. The endpoint works with the AI. Every answer is checked against this
-> contract and repaired once if it is invalid. Retries, a total time limit, an off switch and the
-> evaluation cases do not exist yet.
+> contract and repaired once if it is invalid. Time limits, one retry, a usage log and an off switch
+> are built. The evaluation cases do not exist yet.
 
 ## 1. What it does
 

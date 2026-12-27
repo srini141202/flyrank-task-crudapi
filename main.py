@@ -155,6 +155,8 @@ def triage(body: Any = Body()):
         # Pydantic gives no field name when the name itself is unreadable.
         field = problem["loc"][0] if problem["loc"] else "body"
         return JSONResponse(status_code=400, content={"error": f"{field}: {problem['msg']}"})
+    if os.getenv("LLM_ENABLED", "true").strip().lower() != "true":
+        return JSONResponse(status_code=503, content={"error": "Triage is switched off at the moment"})
     if os.getenv("LLM_STUB") == "1":
         return STUB_RESULT
     try:
@@ -162,5 +164,8 @@ def triage(body: Any = Body()):
     except (OpenAIError, NoAnswer) as exc:
         print(f"AI call failed: {type(exc).__name__}")
         return JSONResponse(status_code=503, content={"error": "Triage is not available"})
+    except TimeoutError:
+        print("AI call failed: too slow")
+        return JSONResponse(status_code=504, content={"error": "The AI took too long to answer. Please try again."})
     except BadAnswer:
         return JSONResponse(status_code=422, content={"error": "The AI did not give a usable answer. Please try again."})

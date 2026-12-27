@@ -47,7 +47,7 @@ Code layout:
 - `auth.py`: the Supabase client and the reusable guard that protected routes depend on.
 - `repository.py`: all the database code (the repository pattern). Every query uses `%s` placeholders (parameterized queries), so user input is never treated as SQL.
 - `llm/schema.py`: the output form. It lists the only values and limits allowed in a triage answer.
-- `llm/triage.py`: reads the prompt when the app starts, sends the customer's message to the AI, checks the answer and asks for one repair if it is invalid.
+- `llm/triage.py`: reads the prompt when the app starts, sends the customer's message to the AI, checks the answer and asks for one repair if it is invalid. It also holds the time limits, the retry and the two logs.
 - `prompts/triage-v1.md`: the instructions we give the AI (version 1).
 - `Dockerfile`: builds the app image (`python:3.13-slim`, installs `requirements.txt` first so code changes reuse the cached dependency layer).
 
@@ -65,6 +65,7 @@ Settings come from environment variables, never from the code. `.env.example` li
 | `LLM_API_KEY` | Your own API key for that provider. Keep it only in `.env`. |
 | `LLM_MODEL` | Which model to ask. `openrouter/free` lets OpenRouter pick a free one. |
 | `LLM_STUB` | `1` returns a fixed fake answer without calling the AI. Any other value turns this off. |
+| `LLM_ENABLED` | The off switch. `true` is normal, and also the default if it is not set. Any other value switches triage off: valid messages get a 503 and the AI is never called. |
 
 If `DATABASE_URL`, `SUPABASE_URL` or `SUPABASE_KEY` is missing, the app refuses to start with a clear error instead of failing later.
 
@@ -87,7 +88,7 @@ If `DATABASE_URL`, `SUPABASE_URL` or `SUPABASE_KEY` is missing, the app refuses 
 | POST | `/tasks` | Create a task | No | 201 | 400 |
 | PUT | `/tasks/{task_id}` | Update a task's title and/or done | No | 200 | 400, 404 |
 | DELETE | `/tasks/{task_id}` | Delete a task | No | 204 | 404 |
-| POST | `/triage` | Sort a customer support message | No | 200 | 400, 422, 503 |
+| POST | `/triage` | Sort a customer support message | No | 200 | 400, 422, 503, 504 |
 
 The task routes are public: the assignment did not ask for them to be protected.
 
@@ -209,11 +210,29 @@ The AI's raw text is never returned. Every answer must be JSON that matches the 
 | A valid answer | It is returned | 200 |
 | An invalid answer | One repair: the AI gets its answer back with the exact error | 200 if the new answer is valid |
 | An invalid answer again | It is saved in the quarantine log | 422 `{"error": "The AI did not give a usable answer. Please try again."}` |
-| No answer, or the call fails | No repair, because there is nothing to correct | 503 `{"error": "Triage is not available"}` |
+| A reply with no answer inside | No repair, because there is nothing to correct | 503 `{"error": "Triage is not available"}` |
 
 **The quarantine log** is `logs/quarantine.jsonl`, with one JSON object per line: the time, the prompt version, the customer's message, the AI's last answer and the error. It contains what customers wrote, so Git ignores the `logs/` folder. That is enough for invented messages; real customer data would need more protection, such as removing personal details and deleting old lines.
 
-**Known limit:** a slow AI can keep the client waiting longer than 30 seconds per call. One test with a repair took 95 seconds.
+### When the AI is slow or not available
+
+**Time limits:** one call to the AI may take 30 seconds. One customer message may take 60 seconds in total, with all calls and waits. These are real limits on the total time. The SDK's own `timeout` was not enough: in a test, a slow server that kept sending small pieces of data was never cut off.
+
+**Retries:** the SDK's own retries are turned off (`max_retries=0`). We use our own instead: at most one more try per call.
+
+| Problem | One more try? | Reply if it still fails |
+|---|---|---|
+| The call takes longer than 30 seconds | Yes | 504 `{"error": "The AI took too long to answer. Please try again."}` |
+| The connection fails, or the provider answers 408 (too slow) or 5xx (a problem on its side) | Yes | 503 `{"error": "Triage is not available"}` |
+| The provider is too busy (429) | Yes, unless it asks us to wait longer than 5 seconds | 503, the same message |
+| Our request or key is refused (400, 401, 402, 403) | No, it would fail again | 503, the same message |
+| The 60 seconds are used up | No | 504, the same message as above |
+
+Before the second try we wait 1 to 2 seconds (a random time), or longer if the provider asks for it, up to 5 seconds. One message can need 4 calls at most: the first call, the repair, and one more try for each.
+
+**The off switch:** set `LLM_ENABLED=false` in `.env` and run `docker compose up -d`. Valid messages then get 503 `{"error": "Triage is switched off at the moment"}` straight away, without a call to the AI. This also works in stub mode.
+
+**The usage log** is `logs/usage.jsonl`, with one JSON object for every call to the AI, including failed ones: the time, the prompt version, the model, the input and output tokens, the duration in milliseconds, whether it was a repair, and the result. The tokens are `null` when the provider did not send them. It never contains the customer's message or the API key.
 
 ### First real answers
 
